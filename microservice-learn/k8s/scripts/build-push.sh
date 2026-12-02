@@ -86,8 +86,10 @@ for m in "${JAR_MODULES[@]}"; do build_jar "$m"; done
 echo "[4/5] 构建并推送 frontend 镜像..."
 FR_TAG="${IMG_PREFIX}/frontend:${VERSION}"
 echo "      -> ${FR_TAG}"
-# frontend Dockerfile 位于 frontend/ 下，构建上下文为项目根
-docker build -q -f frontend/Dockerfile -t "${FR_TAG}" .
+# 前端工程已融合到仓库根的 ss-vue/（与 microservice-learn 平级），
+# Dockerfile 以 ss-vue 自身为构建上下文，构建上下文需切到 ss-vue 目录。
+# 从项目根 microservice-learn/ 回退一级即可到达 ss-vue/。
+docker build -q -f ../ss-vue/Dockerfile -t "${FR_TAG}" ../ss-vue
 docker push -q "${FR_TAG}" >/dev/null
 
 # ---- 5. 输出 Registry 枚举 ----

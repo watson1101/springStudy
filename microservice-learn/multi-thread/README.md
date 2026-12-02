@@ -71,7 +71,7 @@ Condition notEmpty = lock.newCondition();
 
 ### 编译运行
 ```bash
-# 编译整个项目（在 ms-demo 根目录）
+# 编译整个项目（在 microservice-learn 根目录）
 mvn clean compile -pl multi-thread -am
 
 # 运行主类

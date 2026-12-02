@@ -26,7 +26,7 @@ import org.apache.flink.util.Collector;
  * <ul>
  *   <li><b>本地模式</b> — 在 IDE 中直接运行，使用本地环境（默认）</li>
  *   <li><b>集群模式</b> — 打包成 JAR 提交到 Flink 集群：
- *       {@code flink run -c msdemo.hong.com.flinkdemo1.FlinkDemoRunner flink-demo1-1.0-SNAPSHOT.jar wordcount-stream}</li>
+ *       {@code flink run -c msdemo.hong.com.flinkdemo1.FlinkDemoRunner flink-demo-1.0-SNAPSHOT.jar wordcount-stream}</li>
  * </ul>
  *
  * <h3>Flink 本地地址</h3>

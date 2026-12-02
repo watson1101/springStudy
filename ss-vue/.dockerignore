@@ -1,0 +1,6 @@
+# 构建镜像时排除本地依赖与构建产物，避免体积膨胀和平台不兼容（本地 node_modules 可能是 Windows 编译的）
+node_modules
+dist
+.git
+*.log
+.DS_Store

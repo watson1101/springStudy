@@ -50,9 +50,6 @@ microservice-learn/                     ← 根 POM (pom)
 │   └── src/main/resources/processes/   ← 请假 / 报销 BPMN20 XML
 ├── flink-demo/                         ← Flink 学习：WordCount / Window / Kafka Source-Sink
 ├── multi-thread/                       ← Java 并发编程 Demo
-├── frontend/                           ← Vue 3 SPA（用户/订单/商品/Home 四页）
-│   ├── package.json
-│   └── src/{api,views,router.js,App.vue,main.js}
 ├── sql/                                ← 初始化 SQL：init-mysql.sql / init-pg.sql / migrate-user-auth.sql
 ├── docker-compose.yml                  ← 【起步】仅基础设施：Nacos + Sentinel
 ├── docker-compose.full.yml             ← 【全量】基础设施 + 5 个服务 Jar build
@@ -279,8 +276,8 @@ java -jar service-order/target/service-order.jar # 8002
 java -jar service-product/target/service-product.jar # 8003
 java -jar ms-ds-system/target/ms-ds-system.jar  # 8090
 
-# 前端（另一个终端）
-cd frontend && npm i && npm run dev   # http://localhost:5173
+# 前端（另一个终端）：前端工程已融合到仓库根的 ss-vue/
+cd ../ss-vue && npm i && npm run dev   # http://localhost:3000
 ```
 
 ### 快速冒烟测试
@@ -385,7 +382,7 @@ bash k8s/scripts/build-push.sh
 |---|---|
 | `http: server gave HTTP response to HTTPS client` | 重做 8.1 第 2 步 daemon.json，并 `sudo systemctl restart docker` |
 | mvn 报 `Could not resolve dependencies` | 检查 maven 源，~/.m2/settings.xml 是否有 aliyun mirror 配置 |
-| npm ERR（前端构建阶段） | 检查服务器能否访问 `registry.npmmirror.com`；若网络不通，先在本机构建 `frontend/dist/` 一起上传，改成单阶段 nginx COPY dist 即可 |
+| npm ERR（前端构建阶段） | 检查服务器能否访问 `registry.npmmirror.com`；若网络不通，先在本机 `ss-vue/` 构建出 `dist/` 一起上传，改成单阶段 nginx COPY dist 即可 |
 
 ### 8.4 生成 Secret + 部署
 

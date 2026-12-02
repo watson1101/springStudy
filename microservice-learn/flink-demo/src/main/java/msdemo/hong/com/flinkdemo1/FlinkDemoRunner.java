@@ -9,36 +9,36 @@ import msdemo.hong.com.flinkdemo1.wordcount.WordCountStreamingDemo;
 /**
  * Flink 学习示例运行入口
  *
- * <p>作为 flink-demo1 模块的主运行类，接收命令行参数选择要运行的示例。</p>
+ * <p>作为 flink-demo 模块的主运行类，接收命令行参数选择要运行的示例。</p>
  *
  * <h3>使用方式</h3>
  * <pre>
  * # 查看帮助
- * java -cp flink-demo1/target/classes msdemo.hong.com.flinkdemo1.FlinkDemoRunner help
+ * java -cp flink-demo/target/classes msdemo.hong.com.flinkdemo1.FlinkDemoRunner help
  *
  * # 运行批处理 WordCount
- * java -cp flink-demo1/target/classes msdemo.hong.com.flinkdemo1.FlinkDemoRunner batch
+ * java -cp flink-demo/target/classes msdemo.hong.com.flinkdemo1.FlinkDemoRunner batch
  *
  * # 运行流式 WordCount（需要先启动 nc -lk 9999）
- * java -cp flink-demo1/target/classes msdemo.hong.com.flinkdemo1.FlinkDemoRunner stream
+ * java -cp flink-demo/target/classes msdemo.hong.com.flinkdemo1.FlinkDemoRunner stream
  *
  * # 运行窗口 WordCount（需要先启动 nc -lk 9998）
- * java -cp flink-demo1/target/classes msdemo.hong.com.flinkdemo1.FlinkDemoRunner window
+ * java -cp flink-demo/target/classes msdemo.hong.com.flinkdemo1.FlinkDemoRunner window
  *
  * # 运行 Kafka 数据源演示（需要 Kafka 已启动）
- * java -cp flink-demo1/target/classes msdemo.hong.com.flinkdemo1.FlinkDemoRunner kafka-source
+ * java -cp flink-demo/target/classes msdemo.hong.com.flinkdemo1.FlinkDemoRunner kafka-source
  *
  * # 运行 Kafka 数据汇演示（需要 Kafka 已启动）
- * java -cp flink-demo1/target/classes msdemo.hong.com.flinkdemo1.FlinkDemoRunner kafka-sink
+ * java -cp flink-demo/target/classes msdemo.hong.com.flinkdemo1.FlinkDemoRunner kafka-sink
  * </pre>
  *
  * <h3>提交到 Flink 集群</h3>
  * <pre>
  * # 先打包
- * mvn clean package -pl flink-demo1 -am -DskipTests
+ * mvn clean package -pl flink-demo -am -DskipTests
  *
  * # 提交到本地 Flink 集群（http://127.0.0.1:8081）
- * flink run -c msdemo.hong.com.flinkdemo1.FlinkDemoRunner flink-demo1/target/flink-demo1-1.0-SNAPSHOT.jar stream
+ * flink run -c msdemo.hong.com.flinkdemo1.FlinkDemoRunner flink-demo/target/flink-demo-1.0-SNAPSHOT.jar stream
  * </pre>
  *
  * @author hong

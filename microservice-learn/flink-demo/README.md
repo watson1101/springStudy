@@ -1,4 +1,4 @@
-# flink-demo1 Flink 流处理学习示例
+# flink-demo Flink 流处理学习示例
 
 ## 模块简介
 本模块用于学习和验证 Apache Flink 流处理框架的核心技术点。Flink 已安装在本地，通过 `127.0.0.1` 即可访问 Web UI 和作业管理接口。
@@ -62,11 +62,11 @@ nc -lk 9998
 ### 编译
 
 ```bash
-cd C:\workspace\github\springStudy\ms-demo
-mvn clean compile -pl flink-demo1 -am
+cd microservice-learn
+mvn clean compile -pl flink-demo -am
 ```
 
-编译成功后 `flink-demo1/target/classes/` 下会生成所有 class 文件。
+编译成功后 `flink-demo/target/classes/` 下会生成所有 class 文件。
 
 ---
 
@@ -76,7 +76,7 @@ mvn clean compile -pl flink-demo1 -am
 
 ### 运行命令
 ```bash
-mvn exec:java -pl flink-demo1 -Dexec.mainClass="msdemo.hong.com.flinkdemo1.FlinkDemoRunner" -Dexec.args="batch"
+mvn exec:java -pl flink-demo -Dexec.mainClass="msdemo.hong.com.flinkdemo1.FlinkDemoRunner" -Dexec.args="batch"
 ```
 
 ### 预期输出
@@ -122,7 +122,7 @@ ncat -lk 9999
 
 **终端 2** — 启动 Flink 作业：
 ```bash
-mvn exec:java -pl flink-demo1 -Dexec.mainClass="msdemo.hong.com.flinkdemo1.FlinkDemoRunner" -Dexec.args="stream"
+mvn exec:java -pl flink-demo -Dexec.mainClass="msdemo.hong.com.flinkdemo1.FlinkDemoRunner" -Dexec.args="stream"
 ```
 
 在**终端 1**中逐行输入文本（每次回车发送一行）：
@@ -164,7 +164,7 @@ ncat -lk 9998
 
 **终端 2** — 启动 Flink 作业：
 ```bash
-mvn exec:java -pl flink-demo1 -Dexec.mainClass="msdemo.hong.com.flinkdemo1.FlinkDemoRunner" -Dexec.args="window"
+mvn exec:java -pl flink-demo -Dexec.mainClass="msdemo.hong.com.flinkdemo1.FlinkDemoRunner" -Dexec.args="window"
 ```
 
 在**终端 1**中，第一个 5 秒窗口内输入：
@@ -214,7 +214,7 @@ kafka-console-producer.bat --topic flink-input --bootstrap-server 127.0.0.1:9092
 
 **终端 2** — 启动 Flink 作业：
 ```bash
-mvn exec:java -pl flink-demo1 -Dexec.mainClass="msdemo.hong.com.flinkdemo1.FlinkDemoRunner" -Dexec.args="kafka-source"
+mvn exec:java -pl flink-demo -Dexec.mainClass="msdemo.hong.com.flinkdemo1.FlinkDemoRunner" -Dexec.args="kafka-source"
 ```
 
 在**终端 1**中逐行发送 JSON 消息：
@@ -261,7 +261,7 @@ kafka-console-consumer.bat --topic flink-output --bootstrap-server 127.0.0.1:909
 
 **终端 2** — 启动 Flink 作业：
 ```bash
-mvn exec:java -pl flink-demo1 -Dexec.mainClass="msdemo.hong.com.flinkdemo1.FlinkDemoRunner" -Dexec.args="kafka-sink"
+mvn exec:java -pl flink-demo -Dexec.mainClass="msdemo.hong.com.flinkdemo1.FlinkDemoRunner" -Dexec.args="kafka-sink"
 ```
 
 ### 预期输出
@@ -294,11 +294,11 @@ mvn exec:java -pl flink-demo1 -Dexec.mainClass="msdemo.hong.com.flinkdemo1.Flink
 
 ```bash
 # 打包（包含依赖）
-mvn clean package -pl flink-demo1 -am -DskipTests
+mvn clean package -pl flink-demo -am -DskipTests
 
 # 提交到本地 Flink 集群
 flink run -c msdemo.hong.com.flinkdemo1.FlinkDemoRunner ^
-  flink-demo1/target/flink-demo1-1.0-SNAPSHOT.jar ^
+  flink-demo/target/flink-demo-1.0-SNAPSHOT.jar ^
   batch
 ```
 
@@ -364,7 +364,7 @@ msdemo.hong.com.flinkdemo1
 如需手动运行任意演示，使用以下命令格式：
 
 ```bash
-mvn exec:java -pl flink-demo1 `
+mvn exec:java -pl flink-demo `
   -Dexec.mainClass="msdemo.hong.com.flinkdemo1.FlinkDemoRunner" `
   -Dexec.args="batch"
 ```

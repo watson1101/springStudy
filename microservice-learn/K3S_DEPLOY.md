@@ -142,12 +142,12 @@ done
 ### 3.3 前端
 
 ```bash
-# ① 本机构建
-cd frontend && npm run build
+# ① 本机构建（前端工程已融合到仓库根的 ss-vue/，从 microservice-learn/ 回退一级）
+cd ../ss-vue && npm run build
 
 # ② 传 dist 与 nginx.conf
-rsync -az --delete frontend/dist/ hong@192.168.0.27:/home/hong/build-new/frontend-dist/
-rsync -az frontend/nginx.conf hong@192.168.0.27:/home/hong/build-new/frontend/
+rsync -az --delete dist/ hong@192.168.0.27:/home/hong/build-new/frontend-dist/
+rsync -az nginx.conf hong@192.168.0.27:/home/hong/build-new/frontend/
 
 # ③ 服务器打包（仅 nginx 阶段，秒级）
 cd /home/hong/build-new
@@ -221,7 +221,7 @@ curl -i http://192.168.0.27:30080/api/user/list        # 401（鉴权拦截，�
 ### 6.1 前端：Vite dev 直连 k3s 后端
 
 ```bash
-cd frontend && npm run dev     # http://localhost:3000
+cd ../ss-vue && npm run dev     # http://localhost:3000
 # .env.development 默认 VITE_GATEWAY_TARGET=http://192.168.0.27:30080
 # 请求经 Vite 服务端转发到 k3s 网关，响应回浏览器 → 可跨机联调且无 CORS
 curl -i http://localhost:3000/api/hotnews/latest   # → 200
