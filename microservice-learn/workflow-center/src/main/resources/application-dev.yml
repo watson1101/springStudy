@@ -1,0 +1,10 @@
+# =============================================================================
+# dev Profile（默认）
+# 把 Nacos 配置导入单独放在 dev profile，local profile 就不会尝试连接 Nacos，
+# 从而保证本地只依赖 Camunda 引擎即可启动。
+# =============================================================================
+spring:
+  config:
+    import:
+      # optional: 前缀表示 Nacos 不可用时不影响启动
+      - optional:nacos:workflow-center.yaml

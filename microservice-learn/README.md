@@ -21,7 +21,7 @@
 | ORM | MyBatis-Plus 3.5.17 |
 | 数据库（异构） | PostgreSQL（用户/商品） + MySQL（订单/系统/工作流） |
 | 认证 / 登录态 | Sa-Token 1.46 + Redis 共享会话（service-user 作为登录中心） |
-| 工作流 | Flowable（flowable-service，端口 8007） |
+| 工作流 | Flowable（flowable-service，8007）与 Camunda 8（workflow-center，8010）并存 |
 | CDC 数据同步 | mysql-binlog-connector 0.29（ms-ds-system 内置 Binlog 同步器） |
 | 消息 / 流处理对比 | RocketMQ 5.3.1 + Kafka 3.9（CP Kafka 7.7.1） + Apache Flink Demo |
 | 缓存 / 文档存储 | Redis 7 + MongoDB 8 |
@@ -48,6 +48,9 @@ microservice-learn/                     ← 根 POM (pom)
 │   └── sql/                            ← sys_config / sys_dict 表 & A股 目标表 SQL
 ├── flowable-service/                   ← Flowable 工作流（8007 /flowable-service，MySQL）
 │   └── src/main/resources/processes/   ← 请假 / 报销 BPMN20 XML
+├── workflow-center/                    ← Camunda 8 流程中心（8010 /api/workflow/**），详见模块内 README.md
+│   ├── docker-compose.yml              ← 一键启动本地 Camunda 8 引擎（26500 / 8080）
+│   └── src/main/resources/bpmn/        ← Camunda 8 BPMN 示例流程
 ├── flink-demo/                         ← Flink 学习：WordCount / Window / Kafka Source-Sink
 ├── multi-thread/                       ← Java 并发编程 Demo
 ├── sql/                                ← 初始化 SQL：init-mysql.sql / init-pg.sql / migrate-user-auth.sql
@@ -69,6 +72,7 @@ microservice-learn/                     ← 根 POM (pom)
 | service-goods | service-goods | 8006 | MySQL `ms_ds_goods`（分类字典在 ms-ds-system） |
 | ms-ds-system | ms-ds-system | 8090 | MySQL `ms_ds_sys_config` + `OPENCLAW_A_STOCK` (CDC 目标) |
 | flowable-service | flowable-service (当前未注册到 Nacos) | 8007 | MySQL `flowable` |
+| workflow-center | workflow-center | 8010 | Camunda 8 自带 H2 二级存储 |
 
 ### 2.2 辅助模块定位
 
@@ -78,6 +82,7 @@ microservice-learn/                     ← 根 POM (pom)
 | flink-demo | 学习示例 (jar) | Flink 基础/窗口/Kafka 接入演示，独立 `run.bat` / `main()` 启动，不进主 compose |
 | multi-thread | 学习示例 (jar) | Java 并发基础、同步、阻塞队列、线程池、CompletableFuture、CountDownLatch 等 |
 | flowable-service | 准业务服务 (jar) | 工作流流程定义（请假/报销），含 Swagger UI；目前数据源走 `localhost:3306`、未接入 Nacos，独立启动 |
+| workflow-center | 业务服务 (jar) | Camunda 8 流程中心：流程定义/实例/任务中心/Job Worker，接入文档见 `workflow-center/README.md` |
 
 ---
 
@@ -163,6 +168,7 @@ Gateway (/api/user|order|product/*  +  /sso/*)
 | `service-goods` | `/api/goods/**` | Feign 调 `ms-ds-system` 字典读接口免登录 |
 | `ms-ds-system` | `/api/system/**`，排除 GET 字典读接口和健康检查 | 字典写接口仍需登录 |
 | `flowable-service` | `/api/flowable/**` | 工作流接口需登录 |
+| `workflow-center` | `/api/workflow/**` | Camunda 8 流程中心接口需登录（local profile 可关闭） |
 | `service-hotnews-collector` | 不拦截 | 定时采集 / 手动触发均为内部任务 |
 | `service-hotnews-consumer` | `/api/hotnews/latest`、`/api/hotnews/batch/**` | MQ 消费不走 HTTP 拦截器 |
 | `frontend` | 路由守卫 + 401 自动跳转 | 登录后回跳原页面 |
@@ -199,6 +205,7 @@ Gateway (/api/user|order|product/*  +  /sso/*)
 | 8003 | service-product | 可独立暴露调试 |
 | 8006 | service-goods | 商品管理（分类字典走 ms-ds-system） |
 | 8007 | flowable-service | 未纳入 compose，需手动启动；`/flowable-service` context-path |
+| 8010 | workflow-center | Camunda 8 流程中心；引擎由 `workflow-center/docker-compose.yml` 单独启动（26500 / 8080） |
 | 8090 | ms-ds-system | 系统配置 + CDC |
 | 8848 / 9848 | Nacos 控制台 / gRPC | 默认账号 `nacos/nacos`，URL：http://192.168.0.27:8848/nacos |
 | 8858 | Sentinel Dashboard | service-product 已配置上报（dashboard:127.0.0.1:8858，按需改为网关可访问地址） |

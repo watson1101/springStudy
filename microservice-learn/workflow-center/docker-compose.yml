@@ -1,0 +1,100 @@
+# =============================================================================
+# Camunda 8 本地开发环境（仅用于学习/联调，不可用于生产）
+#
+# 使用方式（在本文件所在目录 workflow-center/ 下执行）：
+#   docker compose up -d          # 启动引擎
+#   docker compose ps             # 查看健康状态
+#   docker compose down -v        # 停止并清空数据（会删除流程数据，谨慎）
+#
+# 启动后可用地址：
+#   gRPC（命令 API）      : localhost:26500   —— 本模块 application.yml 默认连接地址
+#   REST（查询 API）      : http://localhost:8080/v2
+#   Operate（流程监控）   : http://localhost:8080/operate   账号 demo / demo
+#   Tasklist（任务界面）  : http://localhost:8080/tasklist  账号 demo / demo
+#
+# 说明：Camunda 8.10 起官方轻量配置把 Zeebe + Operate + Tasklist 合并到
+#       单个 camunda/camunda 镜像，并用文件型 H2 做二级存储，无需 Elasticsearch。
+#       本文件就是该官方轻量配置的精简自包含版本。
+# =============================================================================
+services:
+  # 数据目录初始化：容器内进程以 1001 用户运行，先由 root 创建并授权目录
+  camunda-data-init:
+    image: camunda/camunda:${CAMUNDA_VERSION:-8.10.13}
+    user: "0:0"
+    entrypoint: ["/bin/sh", "-c", "chown -R 1001:1001 /usr/local/camunda/camunda-data && chmod 775 /usr/local/camunda/camunda-data"]
+    volumes:
+      - camunda-data:/usr/local/camunda/camunda-data
+    restart: "no"
+
+  # 一体化编排集群：Zeebe（流程引擎）+ Operate + Tasklist
+  orchestration:
+    image: camunda/camunda:${CAMUNDA_VERSION:-8.10.13}
+    container_name: workflow-camunda
+    ports:
+      # gRPC：部署流程、创建实例、Job Worker 领取任务
+      - "26500:26500"
+      # HTTP：REST API + Operate + Tasklist + Admin
+      - "8080:8080"
+      # Actuator：健康检查
+      - "9600:9600"
+    mem_limit: 1g
+    restart: on-failure
+    healthcheck:
+      test: ["CMD-SHELL", "bash -c 'exec 3<>/dev/tcp/127.0.0.1/9600 && echo -e \"GET /actuator/health/status HTTP/1.1\r\nHost: localhost\r\n\r\n\" >&3 && head -n 1 <&3'"]
+      interval: 3s
+      timeout: 3s
+      retries: 30
+      start_period: 30s
+    volumes:
+      - camunda:/usr/local/camunda/data
+      - camunda-data:/usr/local/camunda/camunda-data
+    configs:
+      - source: orchestration-config
+        target: /usr/local/camunda/config/application.yaml
+    depends_on:
+      camunda-data-init:
+        condition: service_completed_successfully
+
+volumes:
+  camunda:
+  camunda-data:
+
+configs:
+  orchestration-config:
+    content: |
+      management:
+        endpoints:
+          configprops:
+            show-values: always
+      camunda:
+        backup:
+          webapps:
+            enabled: false
+        system:
+          cpu-thread-count: "3"
+          io-thread-count: "3"
+        security:
+          authentication:
+            # Web UI 用 demo/demo 登录；API 不启用认证，方便本地 Spring Boot 客户端直连
+            method: "basic"
+            unprotectedApi: true
+          authorizations:
+            enabled: false
+          initialization:
+            users:
+              - username: "demo"
+                password: "demo"
+                name: "Demo User"
+                email: "demo@demo.com"
+            defaultRoles.admin.users:
+              - "demo"
+        data:
+          secondary-storage:
+            # 文件型 H2：零外部依赖，重启容器后数据仍保留在 camunda-data 卷
+            type: rdbms
+            rdbms:
+              url: jdbc:h2:file:./camunda-data/h2db
+              username: sa
+              password:
+              flushInterval: PT0.5S
+              queueSize: 1000

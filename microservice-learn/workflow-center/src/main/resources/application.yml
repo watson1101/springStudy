@@ -1,0 +1,73 @@
+# =============================================================================
+# 流程中心主配置
+# 设计原则：所有易变地址（Nacos、Camunda 引擎）都通过环境变量提供默认值，
+#          这样本地开发、K8s 部署、SaaS 切换时无需修改代码。
+# =============================================================================
+server:
+  port: 8010
+
+spring:
+  application:
+    name: workflow-center
+  profiles:
+    # 默认 dev：走 Nacos + SSO；本地脱离中间件调试时用 --spring.profiles.active=local
+    active: dev
+  cloud:
+    nacos:
+      server-addr: ${NACOS_SERVER_ADDR:192.168.0.27:8848}
+      username: ${NACOS_USERNAME:nacos}
+      password: ${NACOS_PASSWORD:nacos}
+      discovery:
+        namespace: public
+      config:
+        namespace: public
+        group: DEFAULT_GROUP
+        file-extension: yaml
+
+# -----------------------------------------------------------------------------
+# Camunda 8 客户端连接配置
+# 本模块采用 Self-Managed + 无认证模式：连接模块根目录 docker-compose.yml 启动的引擎。
+# 说明：
+#   - grpc-address 用于部署流程、创建实例、下发/完成 Job（命令类 API）
+#   - rest-address 用于查询流程定义/实例/任务（查询类 API），8.8+ 客户端默认走 REST
+#   - 两个地址必须带 http:// 前缀，否则客户端内部会抛 NPE
+# -----------------------------------------------------------------------------
+camunda:
+  client:
+    mode: self-managed
+    auth:
+      method: none
+    grpc-address: ${CAMUNDA_GRPC_ADDRESS:http://localhost:26500}
+    rest-address: ${CAMUNDA_REST_ADDRESS:http://localhost:8080}
+    deployment:
+      # 只部署本 jar 内的 BPMN，避免把依赖 jar 中的流程文件也误部署
+      own-jar-only: true
+    worker:
+      defaults:
+        # 单个 Job Worker 最多同时处理的任务数，学习环境 16 足够
+        max-jobs-active: 16
+
+# -----------------------------------------------------------------------------
+# Sa-Token（与 service-goods / flowable-service 保持一致的 SSO 客户端模式）
+# -----------------------------------------------------------------------------
+sa-token:
+  token-name: Authorization
+  token-prefix: Bearer
+  is-read-header: true
+  is-read-cookie: true
+  sso-client:
+    auth-url: ${SSO_AUTH_URL:http://192.168.0.27:8001/sso/auth}
+    is-slo: true
+    secret-key: ${SSO_CLIENT_SECRET:dev-only-change-this-sso-client-secret}
+
+# -----------------------------------------------------------------------------
+# 流程中心自身开关
+# -----------------------------------------------------------------------------
+workflow:
+  sa-token:
+    # 默认开启鉴权；local profile 会覆盖为 false，便于本地调试
+    enabled: true
+
+logging:
+  level:
+    com.ms.learn.workflow: debug

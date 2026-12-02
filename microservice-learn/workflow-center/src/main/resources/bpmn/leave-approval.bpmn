@@ -1,0 +1,95 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  示例流程：请假审批（Camunda 8 / Zeebe 引擎可执行 BPMN）
+
+  流程链路：
+    提交申请(Start) -> 部门经理审批(User Task) -> 归档申请(Service Task / Job Worker) -> 结束(End)
+
+  关键概念（给第一次接触 Camunda 8 的同学）：
+  1. process id="leaveApproval"：流程定义 ID。调用启动接口时传这个 ID。
+  2. userTask：人工任务，会进入 Tasklist 和本模块的"任务中心"，需要人来完成。
+  3. serviceTask + zeebe:taskDefinition type：自动任务，引擎会生成一个 Job，
+     由本模块的 @JobWorker 方法领取并执行（见 worker/DemoJobWorker.java）。
+  4. bpmndi 部分只有画图信息，不影响引擎执行，但有了它才能用 Camunda Modeler 打开改图。
+-->
+<bpmn:definitions xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                  xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL"
+                  xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI"
+                  xmlns:dc="http://www.omg.org/spec/DD/20100524/DC"
+                  xmlns:di="http://www.omg.org/spec/DD/20100524/DI"
+                  xmlns:zeebe="http://camunda.org/schema/zeebe/1.0"
+                  id="Definitions_leaveApproval"
+                  targetNamespace="http://bpmn.io/schema/bpmn"
+                  exporter="Camunda Modeler"
+                  exporterVersion="5.0.0">
+  <bpmn:process id="leaveApproval" name="请假审批流程" isExecutable="true">
+
+    <!-- 开始事件：流程实例的入口 -->
+    <bpmn:startEvent id="start" name="提交申请">
+      <bpmn:outgoing>flow_start_to_approve</bpmn:outgoing>
+    </bpmn:startEvent>
+
+    <!--
+      人工审批任务：
+      zeebe:assignmentDefinition assignee="manager" 表示默认办理人是 manager。
+      任务中心支持按 assignee 查询待办，也支持把任务改派给其他人。
+    -->
+    <bpmn:userTask id="managerApprove" name="部门经理审批">
+      <bpmn:extensionElements>
+        <zeebe:assignmentDefinition assignee="manager"/>
+      </bpmn:extensionElements>
+      <bpmn:incoming>flow_start_to_approve</bpmn:incoming>
+      <bpmn:outgoing>flow_approve_to_archive</bpmn:outgoing>
+    </bpmn:userTask>
+
+    <!--
+      自动任务：引擎生成 type=archiveLeaveRequest 的 Job，
+      由本模块的 DemoJobWorker#archiveLeaveRequest 处理。
+    -->
+    <bpmn:serviceTask id="archiveRequest" name="归档申请">
+      <bpmn:extensionElements>
+        <zeebe:taskDefinition type="archiveLeaveRequest" retries="3"/>
+      </bpmn:extensionElements>
+      <bpmn:incoming>flow_approve_to_archive</bpmn:incoming>
+      <bpmn:outgoing>flow_archive_to_end</bpmn:outgoing>
+    </bpmn:serviceTask>
+
+    <bpmn:endEvent id="end" name="结束">
+      <bpmn:incoming>flow_archive_to_end</bpmn:incoming>
+    </bpmn:endEvent>
+
+    <bpmn:sequenceFlow id="flow_start_to_approve" sourceRef="start" targetRef="managerApprove"/>
+    <bpmn:sequenceFlow id="flow_approve_to_archive" sourceRef="managerApprove" targetRef="archiveRequest"/>
+    <bpmn:sequenceFlow id="flow_archive_to_end" sourceRef="archiveRequest" targetRef="end"/>
+  </bpmn:process>
+
+  <!-- 图形布局信息：仅用于 Modeler 可视化，不影响流程执行 -->
+  <bpmndi:BPMNDiagram id="BPMNDiagram_leaveApproval">
+    <bpmndi:BPMNPlane id="BPMNPlane_leaveApproval" bpmnElement="leaveApproval">
+      <bpmndi:BPMNShape id="Shape_start" bpmnElement="start">
+        <dc:Bounds x="152" y="102" width="36" height="36"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Shape_managerApprove" bpmnElement="managerApprove">
+        <dc:Bounds x="240" y="80" width="100" height="80"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Shape_archiveRequest" bpmnElement="archiveRequest">
+        <dc:Bounds x="400" y="80" width="100" height="80"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Shape_end" bpmnElement="end">
+        <dc:Bounds x="560" y="102" width="36" height="36"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNEdge id="Edge_start_to_approve" bpmnElement="flow_start_to_approve">
+        <di:waypoint x="188" y="120"/>
+        <di:waypoint x="240" y="120"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Edge_approve_to_archive" bpmnElement="flow_approve_to_archive">
+        <di:waypoint x="340" y="120"/>
+        <di:waypoint x="400" y="120"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Edge_archive_to_end" bpmnElement="flow_archive_to_end">
+        <di:waypoint x="500" y="120"/>
+        <di:waypoint x="560" y="120"/>
+      </bpmndi:BPMNEdge>
+    </bpmndi:BPMNPlane>
+  </bpmndi:BPMNDiagram>
+</bpmn:definitions>

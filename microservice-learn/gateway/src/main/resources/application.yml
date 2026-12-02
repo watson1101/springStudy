@@ -83,6 +83,13 @@ spring:
                 - Path=/api/flowable/**
               filters:
                 - StripPrefix=0
+            # Camunda 8 流程中心：与旧的 flowable-service 并存，前缀互不冲突
+            - id: workflow-center
+              uri: lb://workflow-center
+              predicates:
+                - Path=/api/workflow/**
+              filters:
+                - StripPrefix=0
             # 热点资讯：采集端与消费端共用 /api/hotnews 前缀，
             # 网关按声明顺序匹配，采集端（collect/config）必须排在消费端之前。
             - id: service-hotnews-collector

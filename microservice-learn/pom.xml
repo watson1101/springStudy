@@ -20,6 +20,7 @@
         <module>ms-ds-system</module>
         <module>flink-demo</module>
         <module>flowable-service</module>
+        <module>workflow-center</module>
         <module>multi-thread</module>
         <module>service-transaction</module>
         <module>service-points</module>
@@ -49,6 +50,9 @@
         <slf4j.version>2.0.13</slf4j.version>
         <sa-token.version>1.46.0</sa-token.version>
         <rocketmq-spring.version>2.3.1</rocketmq-spring.version>
+        <!-- Camunda 8 Java 客户端 / Spring Boot Starter 版本。
+             camunda-spring-boot-4-starter 是适配 Spring Boot 4.x 的构件（8.9.x 对应 Spring Boot 4.0.x）。 -->
+        <camunda.version>8.9.28</camunda.version>
     </properties>
 
     <dependencyManagement>
@@ -136,6 +140,12 @@
                 <groupId>org.apache.rocketmq</groupId>
                 <artifactId>rocketmq-spring-boot-starter</artifactId>
                 <version>${rocketmq-spring.version}</version>
+            </dependency>
+            <!-- Camunda 8 Spring Boot Starter：统一在父 POM 管版本，子模块无需重复写 version -->
+            <dependency>
+                <groupId>io.camunda</groupId>
+                <artifactId>camunda-spring-boot-4-starter</artifactId>
+                <version>${camunda.version}</version>
             </dependency>
         </dependencies>
     </dependencyManagement>

@@ -1,0 +1,120 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+
+    <!-- 继承微服务学习工程父 POM：复用 Spring Boot 4.0.0、Java 17 与各依赖版本管理 -->
+    <parent>
+        <groupId>com.ms.learn</groupId>
+        <artifactId>microservice-learn</artifactId>
+        <version>1.0.0</version>
+    </parent>
+
+    <artifactId>workflow-center</artifactId>
+    <packaging>jar</packaging>
+    <name>workflow-center</name>
+    <description>流程中心 - 基于 Camunda 8 的统一流程接入服务</description>
+
+    <dependencies>
+        <!--
+          Camunda 8 官方 Spring Boot Starter（Spring Boot 4.x 专用构件）。
+          它会自动装配 CamundaClient、@JobWorker 处理器、@Deployment 启动部署等能力，
+          因此本模块不需要再单独引入 camunda-client-java。
+        -->
+        <dependency>
+            <groupId>io.camunda</groupId>
+            <artifactId>camunda-spring-boot-4-starter</artifactId>
+        </dependency>
+
+        <!--
+          版本冲突修复（必须保留）：
+          Spring Boot 4.0.0 父 POM 管理 httpclient5 5.5.1，而 Camunda 8.9.28 客户端
+          调用了 5.6.x 才有的 HttpAsyncClientBuilder#disableContentCompression()。
+          不显式覆盖会在应用启动时抛 NoSuchMethodError。
+        -->
+        <dependency>
+            <groupId>org.apache.httpcomponents.client5</groupId>
+            <artifactId>httpclient5</artifactId>
+            <version>5.6.5</version>
+        </dependency>
+
+        <!-- Spring MVC：对外提供流程中心的 REST API -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-web</artifactId>
+        </dependency>
+
+        <!-- Actuator：暴露 /actuator/health 供 K8s 探针与本地连通性检查 -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-actuator</artifactId>
+        </dependency>
+
+        <!-- Nacos 服务注册与配置中心：与工程内其它微服务保持一致 -->
+        <dependency>
+            <groupId>com.alibaba.cloud</groupId>
+            <artifactId>spring-cloud-starter-alibaba-nacos-discovery</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>com.alibaba.cloud</groupId>
+            <artifactId>spring-cloud-starter-alibaba-nacos-config</artifactId>
+        </dependency>
+
+        <!-- 公共模块：统一返回体 Result、业务异常 BizException、全局异常处理 -->
+        <dependency>
+            <groupId>com.ms.learn</groupId>
+            <artifactId>common</artifactId>
+            <version>${project.version}</version>
+        </dependency>
+
+        <!-- Sa-Token：与现有模块一致，对 /api/** 做登录校验（可用配置关闭以便本地调试） -->
+        <dependency>
+            <groupId>cn.dev33</groupId>
+            <artifactId>sa-token-spring-boot4-starter</artifactId>
+        </dependency>
+
+        <!-- Lombok：简化 DTO 与日志声明 -->
+        <dependency>
+            <groupId>org.projectlombok</groupId>
+            <artifactId>lombok</artifactId>
+            <scope>provided</scope>
+        </dependency>
+
+        <!-- Hutool：字符串与集合工具，避免引入过多重型依赖 -->
+        <dependency>
+            <groupId>cn.hutool</groupId>
+            <artifactId>hutool-core</artifactId>
+        </dependency>
+
+        <!-- 单元测试：后续补充流程部署/启动的集成测试时使用 -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-test</artifactId>
+            <scope>test</scope>
+        </dependency>
+    </dependencies>
+
+    <build>
+        <plugins>
+            <!-- 打包为可执行 jar，便于 Dockerfile 直接 COPY 运行 -->
+            <plugin>
+                <groupId>org.springframework.boot</groupId>
+                <artifactId>spring-boot-maven-plugin</artifactId>
+            </plugin>
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-compiler-plugin</artifactId>
+                <configuration>
+                    <!--
+                      Camunda 8 推荐开启 -parameters：
+                      这样 @JobWorker 方法可以按参数名自动映射流程变量，无需逐个写 @Variable(name=...)。
+                    -->
+                    <compilerArgs>
+                        <arg>-parameters</arg>
+                    </compilerArgs>
+                </configuration>
+            </plugin>
+        </plugins>
+    </build>
+</project>

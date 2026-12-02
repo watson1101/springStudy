@@ -1,0 +1,24 @@
+# =============================================================================
+# 本地调试 Profile
+# 启动方式：java -jar workflow-center.jar --spring.profiles.active=local
+# 目标：只依赖 Camunda 引擎（docker compose up -d），不需要 Nacos / Redis / SSO。
+# =============================================================================
+spring:
+  cloud:
+    nacos:
+      discovery:
+        # 关闭服务注册：本地没有 Nacos 时避免反复重试刷日志
+        enabled: false
+      config:
+        enabled: false
+
+# 本地调试关闭登录校验，curl / Postman 可直接调用 /api/workflow/**
+# 注意：此配置仅用于本地，部署到测试/生产环境时不要启用 local profile。
+workflow:
+  sa-token:
+    enabled: false
+
+logging:
+  level:
+    com.ms.learn.workflow: debug
+    io.camunda.client: info
