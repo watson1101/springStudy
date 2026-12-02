@@ -41,7 +41,7 @@
         <spring-cloud-alibaba.version>2025.1.0.0</spring-cloud-alibaba.version>
         <mybatis-plus.version>3.5.17</mybatis-plus.version>
         <mysql.version>8.4.0</mysql.version>
-        <postgresql.version>42.7.3</postgresql.version>
+        <postgresql.version>42.7.12</postgresql.version>
         <lombok.version>1.18.38</lombok.version>
         <binlog-connector.version>0.29.2</binlog-connector.version>
         <fastjson.version>1.2.83</fastjson.version>
