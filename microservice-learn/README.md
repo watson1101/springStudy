@@ -23,7 +23,7 @@
 | 数据库 | MySQL 8（所有业务模块统一使用；`ms_ds_*` 分库）。PostgreSQL 驱动仅保留在 `service-user` / `service-product` 的 pom 中作为历史依赖，代码中无实际 JDBC 连接 |
 | 认证 / 登录态 | Sa-Token 1.46 + Redis 共享会话（service-user 作为登录中心） |
 | 工作流 | Flowable（flowable-service，8007）与 Camunda 8（workflow-center，8010）并存；Camunda 8 内置单级请假 + 4 级费用报销审批 demo |
-| CDC 数据同步 | mysql-binlog-connector 0.29（ms-ds-system 内置 Binlog 同步器） |
+| CDC 数据同步 | mysql-binlog-connector 0.29（ms-ds-system 内置 Binlog 同步器）；**默认关闭**（`sync.a-stock.enabled=false`），需外部源库/目标库就绪后手动开启 |
 | 消息 / 流处理对比 | RocketMQ 5.3.1 + Kafka 3.9（CP Kafka 7.7.1） + Apache Flink Demo |
 | 缓存 / 文档存储 | Redis 7 + MongoDB 8 |
 | 前端 | `ss-vue`（仓库根，与 microservice-learn 平级）：Vue 3 + Vite 8 + TypeScript 6（脚手架）+ Vue Router 4 + Element Plus + Axios；业务页面为 JS（`<script setup>`，通过 `allowJs` 兼容） |
@@ -81,7 +81,7 @@ microservice-learn/                     ← 根 POM (pom)
 | service-hotnews-collector | service-hotnews-collector | 8008 | 无（采集后直接投递 RocketMQ） |
 | service-hotnews-consumer | service-hotnews-consumer | 8009 | MySQL `ms_ds_hotnews` |
 | workflow-center | workflow-center | 8010 | Camunda 8 自带 H2 二级存储 |
-| ms-ds-system | ms-ds-system | 8090 | MySQL `ms_ds_sys_config` + `OPENCLAW_A_STOCK` (CDC 目标) |
+| ms-ds-system | ms-ds-system | 8090 | MySQL `ms_ds_sys_config`；CDC 目标库 `OPENCLAW_A_STOCK` 仅开启同步时才需要 |
 
 > 注：`common`（依赖库）、`flink-demo`、`multi-thread`（学习示例）不启动服务、无端口。
 
@@ -92,7 +92,7 @@ microservice-learn/                     ← 根 POM (pom)
 | common | 依赖库 (jar) | 统一响应 `Result`、业务异常 `BizException`、**全局异常捕获 + 异常日志（文件/数据库双写，2026-09-21 新增）**；11 个模块通过 `com.ms.learn:common:${project.version}` 依赖，详见 `common/README.md` |
 | flink-demo | 学习示例 (jar) | Flink 基础/窗口/Kafka 接入演示，独立 `run.bat` / `main()` 启动，不进主 compose |
 | multi-thread | 学习示例 (jar) | Java 并发基础、同步、阻塞队列、线程池、CompletableFuture、CountDownLatch 等 |
-| flowable-service | 准业务服务 (jar) | Flowable 7 工作流：请假/报销流程定义，含 Swagger UI；数据源 `192.168.0.27:3306/ms_ds_flowable`，已注册网关路由但未接入 Nacos 服务发现，独立启动 |
+| flowable-service | 准业务服务 (jar) | Flowable 7 工作流：请假/报销流程定义，含 Swagger UI；数据源 `localhost:3306/ms_ds_flowable`（本地 WSL MySQL，原远程地址已注释），已注册网关路由但未接入 Nacos 服务发现，独立启动 |
 | workflow-center | 业务服务 (jar) | Camunda 8 流程中心：流程定义/实例/任务中心/Job Worker；内置单级请假 + 4 级费用报销审批 demo（角色见 `sql/init-pg-multilevel-approval.sql`），接入文档见 `workflow-center/README.md` |
 | service-transaction | 业务服务 (jar) | 交易/支付编排，Feign 调 `service-points` 完成积分增减，演示跨服务调用链 |
 | service-points | 业务服务 (jar) | 积分账户，提供 `earn` / `consume` 接口供交易服务调用 |
@@ -137,10 +137,10 @@ microservice-learn/                     ← 根 POM (pom)
   Nacos (服务注册 + 配置预留 import-check off)    Sentinel Dashboard
   Kafka + ZK + Kafka UI   RocketMQ Name/Broker    Redis    MongoDB    Jenkins    Registry
  ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ 数据层 (测试服务器 192.168.0.27) ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─
-  PostgreSQL 5432 :  ms_ds_user, ms_ds_product
   MySQL 3306      :  ms_ds_user, ms_ds_order, ms_ds_product, ms_ds_transaction,
                      ms_ds_points, ms_ds_goods, ms_ds_flowable,
-                     ms_ds_hotnews, ms_ds_sys_config, OPENCLAW_A_STOCK
+                     ms_ds_hotnews, ms_ds_sys_config
+                     （另：OPENCLAW_A_STOCK 为 CDC 目标库，仅开启同步时需要，本地未创建）
   MongoDB 27017   :  (部署中待用)
   Redis 6379      :  (部署中待用)
 ```
@@ -190,10 +190,12 @@ Gateway (/api/user|order|product/*  +  /sso/*)
 | `service-hotnews-consumer` | `/api/hotnews/**`，排除 `latest`、`batch/**` | 热点资讯为公开数据，查询接口免登录；MQ 消费不走 HTTP 拦截器 |
 | `ss-vue`（前端） | 路由守卫 + 401 自动跳转 | 登录后回跳原页面 |
 
-### 4.4 CDC 数据同步（ms-ds-system 独有）
+### 4.4 CDC 数据同步（ms-ds-system 独有，默认关闭）
+- **默认关闭**：`sync.a-stock.enabled=false`（`ms-ds-system/application.yml`）。关闭时启动阶段不查 `sys_config` 开关表、不连接源库/目标库，服务可独立启动。
 - 源：`192.168.0.40:3306/OPENCLAW_A_STOCK` → Binlog 订阅（server-id=65530）
-- 目标：`192.168.0.27:3306/OPENCLAW_A_STOCK`
+- 目标：`192.168.0.27:3306/OPENCLAW_A_STOCK`（CDC 为独立远程功能，沿用服务器地址；本地 WSL MySQL 未创建该库）
 - 入口：`BinlogSyncRunner`（Spring Boot 启动后拉线程）+ `BinlogSyncService`
+- 启用方式：置 `sync.a-stock.enabled=true` 且确保源/目标库可达、`OPENCLAW_A_STOCK` 表已建（`sql/ms_ds_system/openclaw_a_stock_schema.sql`），再由 `sys_config` 的 `sync.a_stock.enabled` 热启停
 - 开关 & 分块大小由 `sys_config` 表控制（通过 SysConfig API 可热切换）
 
 ---
@@ -356,7 +358,7 @@ kubectl get nodes   # 期望 1 个 node Ready（单节点集群）
 kubectl get pods -A # 期望 coredns / kube-flannel / kube-proxy 等系统 Pod Running
 
 # ---- 4. 数据库准备 ----
-# 所有 ms_ds_* 库必须已在宿主机 MySQL (192.168.0.27:3306) 创建并导入表
+# 所有 ms_ds_* 库必须已在 MySQL (localhost:3306，本地 WSL) 创建并导入表
 # 一键执行全部建库建表（含 ms_ds_user/order/product/transaction/points/flowable/goods）：
 for f in sql/ms_ds_*/init.sql; do mysql -uroot -p123456 < "$f"; done
 # ms-ds-system 的字典表（sys_dict/sys_dict_item）建在 ms_ds_sys_config 库：

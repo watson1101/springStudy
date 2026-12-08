@@ -13,6 +13,16 @@ import org.springframework.stereotype.Component;
 @ConfigurationProperties(prefix = "sync.a-stock")
 public class BinlogSyncProperties {
 
+    /**
+     * CDC 增量同步总开关（默认关闭）。
+     *
+     * <p>CDC 依赖外部源库（192.168.0.40）与目标库（192.168.0.27 的 OPENCLAW_A_STOCK），
+     * 当前开发环境均不可达。设为 true 时才会去连这两个库；
+     * 设为 false（默认）时启动阶段完全不触碰 CDC 相关数据源，
+     * 使 ms-ds-system 可独立启动。</p>
+     */
+    private boolean enabled = false;
+
     /** Mac 源库连接信息 */
     private Source source = new Source();
 

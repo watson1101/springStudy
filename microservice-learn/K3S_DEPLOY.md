@@ -202,7 +202,7 @@ kubectl create secret generic ms-learn-secret -n ms-learn \
 | 网关（NodePort） | `http://192.168.0.27:30080` | API 统一入口 |
 | Nacos 控制台 | `http://192.168.0.27:8848/nacos` | Nacos 3.x |
 | RocketMQ NameServer | `192.168.0.27:9876` | |
-| MySQL | `192.168.0.27:3306` | |
+| MySQL | `192.168.0.27:3306` | K8s 集群内 Pod 访问（容器内 `localhost` 指向自身，不能用本地地址）；本地开发调试已改为 `localhost:3306`（WSL MySQL） |
 | 本地镜像仓库 | `http://192.168.0.27:5000` | |
 | Sentinel Dashboard | `192.168.0.27:30858` | |
 

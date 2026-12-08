@@ -6,9 +6,10 @@ spring:
     name: ms-ds-system
   profiles:
     active: dev
-  # MySQL 数据源（连接 Ubuntu 服务器，库 ms_ds_sys_config）
+  # MySQL 数据源（本地 WSL MySQL，库 ms_ds_sys_config）
   datasource:
-    url: jdbc:mysql://192.168.0.27:3306/ms_ds_sys_config?useUnicode=true&characterEncoding=UTF-8&serverTimezone=Asia/Shanghai&useSSL=false&allowPublicKeyRetrieval=true
+    # url: jdbc:mysql://192.168.0.27:3306/ms_ds_sys_config?useUnicode=true&characterEncoding=UTF-8&serverTimezone=Asia/Shanghai&useSSL=false&allowPublicKeyRetrieval=true
+    url: jdbc:mysql://localhost:3306/ms_ds_sys_config?useUnicode=true&characterEncoding=UTF-8&serverTimezone=Asia/Shanghai&useSSL=false&allowPublicKeyRetrieval=true
     username: root
     password: 123456
     driver-class-name: com.mysql.cj.jdbc.Driver
@@ -62,9 +63,12 @@ sa-token:
   token-style: random-64
 
 # ============ A股资讯增量同步(binlog) 配置 ============
-# 源/目标连接信息; 开关 sync.a-stock.enabled 存于 sys_config 表(系统管理模块管理)
+# CDC 为相对独立的功能，依赖外部源库(192.168.0.40)与目标库(192.168.0.27/OPENCLAW_A_STOCK)。
+# enabled 默认 false：启动时不连接这两个库、不查 sys_config 开关表，保证服务可独立启动。
+# 如需启用 CDC：改为 true，并确保源库与目标库可达、表已建好。
 sync:
   a-stock:
+    enabled: false
     # Mac 源库 binlog 连接
     source:
       host: 192.168.0.40

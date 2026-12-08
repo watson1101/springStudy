@@ -6,9 +6,10 @@ spring:
     name: service-transaction
   profiles:
     active: dev
-  # MySQL 数据源（连接 Ubuntu 服务器，库 ms_ds_transaction）
+  # MySQL 数据源（本地 WSL MySQL，库 ms_ds_transaction）
   datasource:
-    url: jdbc:mysql://192.168.0.27:3306/ms_ds_transaction?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai&useSSL=false&allowPublicKeyRetrieval=true
+    # url: jdbc:mysql://192.168.0.27:3306/ms_ds_transaction?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai&useSSL=false&allowPublicKeyRetrieval=true
+    url: jdbc:mysql://localhost:3306/ms_ds_transaction?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai&useSSL=false&allowPublicKeyRetrieval=true
     username: root
     password: 123456
     driver-class-name: com.mysql.cj.jdbc.Driver

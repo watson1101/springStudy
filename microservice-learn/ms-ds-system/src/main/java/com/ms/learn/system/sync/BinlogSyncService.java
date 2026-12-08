@@ -56,6 +56,15 @@ public class BinlogSyncService {
      * 检查开关并启动/停止
      */
     public void syncWithConfig() {
+        // 第一道开关：application.yml 的 sync.a-stock.enabled（默认 false）。
+        // 关闭时直接返回，不查 sys_config 表、不创建源/目标库连接，
+        // 保证 CDC 作为独立功能不阻塞 ms-ds-system 正常启动。
+        if (!props.isEnabled()) {
+            log.info("A股资讯增量同步(CDC)已禁用（sync.a-stock.enabled=false），跳过源库/目标库连接");
+            stop();
+            return;
+        }
+        // 第二道开关：sys_config 表的 sync.a_stock.enabled，便于运行时动态启停
         boolean enabled = configService.getBoolean("sync.a_stock.enabled", false);
         if (enabled) {
             start();
