@@ -1,0 +1,277 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  多级费用报销审批流程（Camunda 8 / Zeebe 可执行 BPMN）
+
+  流程链路：
+    提交报销单 → 主管审批 → [金额网关] → 经理审批 → [金额网关] → 总监审批 → [金额网关] → CEO 审批
+                                                                                    ↓
+                             归档(Service Task) ← 全部通过 ─────────────────────────
+
+  金额分级规则（对应需求 F-204-02）：
+    ≤ 1,000      主管 1 级
+    1,000~5,000  主管 → 经理 2 级
+    5,000~20,000 主管 → 经理 → 总监 3 级
+    > 20,000     主管 → 经理 → 总监 → CEO 4 级
+
+  关键机制（给初次接触 Camunda 8 的同学）：
+  1. process id="expenseApproval"：流程定义 ID，调用启动接口时传它。
+  2. exclusiveGateway（排他网关）：按条件表达式选择唯一一条出口路径，
+     表达式是 FEEL 语法，形如 "=amount > 1000"，必须以等号开头。
+  3. zeebe:candidateGroups：人工任务按角色组分派，角色码对应 service-user
+     的 t_role.code（team_lead / dept_manager / tech_director / ceo）。
+     同组用户都能在待办列表看到任务，认领后才变成自己的。
+  4. 驳回：任一审批节点传 approved=false，流程直接走"驳回结束"，不再升级。
+  5. 归档 Service Task 由 Worker 处理（type=archiveExpense）。
+
+  注意：bpmndi 部分是画图信息，不影响引擎执行，但有了它才能在 Modeler 中打开编辑。
+-->
+<bpmn:definitions xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                  xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL"
+                  xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI"
+                  xmlns:dc="http://www.omg.org/spec/DD/20100524/DC"
+                  xmlns:di="http://www.omg.org/spec/DD/20100524/DI"
+                  xmlns:zeebe="http://camunda.org/schema/zeebe/1.0"
+                  id="Definitions_expenseApproval"
+                  targetNamespace="http://bpmn.io/schema/bpmn"
+                  exporter="Camunda Modeler"
+                  exporterVersion="5.0.0">
+  <bpmn:process id="expenseApproval" name="多级费用报销审批" isExecutable="true">
+
+    <!-- 开始事件：流程入口，发起时传入 amount / applicant / reason 等变量 -->
+    <bpmn:startEvent id="start" name="提交报销单">
+      <bpmn:outgoing>flow_start_to_lead</bpmn:outgoing>
+    </bpmn:startEvent>
+
+    <!-- 第 1 级：直属主管审批（candidateGroups = team_lead） -->
+    <bpmn:userTask id="leadApprove" name="直属主管审批">
+      <bpmn:extensionElements>
+        <zeebe:assignmentDefinition candidateGroups="team_lead"/>
+      </bpmn:extensionElements>
+      <bpmn:incoming>flow_start_to_lead</bpmn:incoming>
+      <bpmn:outgoing>flow_lead_to_gw1</bpmn:outgoing>
+    </bpmn:userTask>
+    <bpmn:sequenceFlow id="flow_start_to_lead" sourceRef="start" targetRef="leadApprove"/>
+
+    <!-- 网关 1：主管审批后判断。approved=false 驳回；否则看金额是否升级 -->
+    <bpmn:exclusiveGateway id="gwAfterLead" name="主管审批结果">
+      <bpmn:incoming>flow_lead_to_gw1</bpmn:incoming>
+      <bpmn:outgoing>flow_gw1_reject</bpmn:outgoing>
+      <bpmn:outgoing>flow_gw1_archive</bpmn:outgoing>
+      <bpmn:outgoing>flow_gw1_to_manager</bpmn:outgoing>
+    </bpmn:exclusiveGateway>
+    <bpmn:sequenceFlow id="flow_lead_to_gw1" sourceRef="leadApprove" targetRef="gwAfterLead"/>
+
+    <!-- 第 2 级：部门经理审批（candidateGroups = dept_manager） -->
+    <bpmn:userTask id="managerApprove" name="部门经理审批">
+      <bpmn:extensionElements>
+        <zeebe:assignmentDefinition candidateGroups="dept_manager"/>
+      </bpmn:extensionElements>
+      <bpmn:incoming>flow_gw1_to_manager</bpmn:incoming>
+      <bpmn:outgoing>flow_manager_to_gw2</bpmn:outgoing>
+    </bpmn:userTask>
+
+    <!-- 网关 2：经理审批后判断 -->
+    <bpmn:exclusiveGateway id="gwAfterManager" name="经理审批结果">
+      <bpmn:incoming>flow_manager_to_gw2</bpmn:incoming>
+      <bpmn:outgoing>flow_gw2_reject</bpmn:outgoing>
+      <bpmn:outgoing>flow_gw2_archive</bpmn:outgoing>
+      <bpmn:outgoing>flow_gw2_to_director</bpmn:outgoing>
+    </bpmn:exclusiveGateway>
+    <bpmn:sequenceFlow id="flow_manager_to_gw2" sourceRef="managerApprove" targetRef="gwAfterManager"/>
+
+    <!-- 第 3 级：技术总监审批（candidateGroups = tech_director） -->
+    <bpmn:userTask id="directorApprove" name="技术总监审批">
+      <bpmn:extensionElements>
+        <zeebe:assignmentDefinition candidateGroups="tech_director"/>
+      </bpmn:extensionElements>
+      <bpmn:incoming>flow_gw2_to_director</bpmn:incoming>
+      <bpmn:outgoing>flow_director_to_gw3</bpmn:outgoing>
+    </bpmn:userTask>
+
+    <!-- 网关 3：总监审批后判断 -->
+    <bpmn:exclusiveGateway id="gwAfterDirector" name="总监审批结果">
+      <bpmn:incoming>flow_director_to_gw3</bpmn:incoming>
+      <bpmn:outgoing>flow_gw3_reject</bpmn:outgoing>
+      <bpmn:outgoing>flow_gw3_archive</bpmn:outgoing>
+      <bpmn:outgoing>flow_gw3_to_ceo</bpmn:outgoing>
+    </bpmn:exclusiveGateway>
+    <bpmn:sequenceFlow id="flow_director_to_gw3" sourceRef="directorApprove" targetRef="gwAfterDirector"/>
+
+    <!-- 第 4 级：CEO 审批（candidateGroups = ceo） -->
+    <bpmn:userTask id="ceoApprove" name="CEO 审批">
+      <bpmn:extensionElements>
+        <zeebe:assignmentDefinition candidateGroups="ceo"/>
+      </bpmn:extensionElements>
+      <bpmn:incoming>flow_gw3_to_ceo</bpmn:incoming>
+      <bpmn:outgoing>flow_ceo_to_gw4</bpmn:outgoing>
+    </bpmn:userTask>
+
+    <!-- 网关 4：CEO 审批后只有通过与驳回两条路 -->
+    <bpmn:exclusiveGateway id="gwAfterCeo" name="CEO 审批结果">
+      <bpmn:incoming>flow_ceo_to_gw4</bpmn:incoming>
+      <bpmn:outgoing>flow_gw4_reject</bpmn:outgoing>
+      <bpmn:outgoing>flow_gw4_archive</bpmn:outgoing>
+    </bpmn:exclusiveGateway>
+    <bpmn:sequenceFlow id="flow_ceo_to_gw4" sourceRef="ceoApprove" targetRef="gwAfterCeo"/>
+
+    <!-- 自动归档任务：由 DemoJobWorker#archiveExpense 处理 -->
+    <bpmn:serviceTask id="archiveExpense" name="归档报销单">
+      <bpmn:extensionElements>
+        <zeebe:taskDefinition type="archiveExpense" retries="3"/>
+      </bpmn:extensionElements>
+      <bpmn:incoming>flow_gw1_archive</bpmn:incoming>
+      <bpmn:incoming>flow_gw2_archive</bpmn:incoming>
+      <bpmn:incoming>flow_gw3_archive</bpmn:incoming>
+      <bpmn:incoming>flow_gw4_archive</bpmn:incoming>
+      <bpmn:outgoing>flow_archive_to_end</bpmn:outgoing>
+    </bpmn:serviceTask>
+
+    <!-- 两个结束事件：通过 / 驳回 -->
+    <bpmn:endEvent id="endApproved" name="审批通过">
+      <bpmn:incoming>flow_archive_to_end</bpmn:incoming>
+    </bpmn:endEvent>
+    <bpmn:endEvent id="endRejected" name="审批驳回">
+      <bpmn:incoming>flow_gw1_reject</bpmn:incoming>
+      <bpmn:incoming>flow_gw2_reject</bpmn:incoming>
+      <bpmn:incoming>flow_gw3_reject</bpmn:incoming>
+      <bpmn:incoming>flow_gw4_reject</bpmn:incoming>
+    </bpmn:endEvent>
+
+    <!-- ========== 网关 1 的三条出口线（FEEL 条件表达式以 = 开头） ========== -->
+    <bpmn:sequenceFlow id="flow_gw1_reject" name="驳回" sourceRef="gwAfterLead" targetRef="endRejected">
+      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression">=approved = false</bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="flow_gw1_archive" name="≤1000 通过" sourceRef="gwAfterLead" targetRef="archiveExpense">
+      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression">=approved = true and amount &lt;= 1000</bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="flow_gw1_to_manager" name="&gt;1000 升级" sourceRef="gwAfterLead" targetRef="managerApprove">
+      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression">=approved = true and amount &gt; 1000</bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+
+    <!-- ========== 网关 2 的三条出口线 ========== -->
+    <bpmn:sequenceFlow id="flow_gw2_reject" name="驳回" sourceRef="gwAfterManager" targetRef="endRejected">
+      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression">=approved = false</bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="flow_gw2_archive" name="≤5000 通过" sourceRef="gwAfterManager" targetRef="archiveExpense">
+      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression">=approved = true and amount &lt;= 5000</bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="flow_gw2_to_director" name="&gt;5000 升级" sourceRef="gwAfterManager" targetRef="directorApprove">
+      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression">=approved = true and amount &gt; 5000</bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+
+    <!-- ========== 网关 3 的三条出口线 ========== -->
+    <bpmn:sequenceFlow id="flow_gw3_reject" name="驳回" sourceRef="gwAfterDirector" targetRef="endRejected">
+      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression">=approved = false</bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="flow_gw3_archive" name="≤20000 通过" sourceRef="gwAfterDirector" targetRef="archiveExpense">
+      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression">=approved = true and amount &lt;= 20000</bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="flow_gw3_to_ceo" name="&gt;20000 升级" sourceRef="gwAfterDirector" targetRef="ceoApprove">
+      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression">=approved = true and amount &gt; 20000</bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+
+    <!-- ========== 网关 4 的两条出口线 ========== -->
+    <bpmn:sequenceFlow id="flow_gw4_reject" name="驳回" sourceRef="gwAfterCeo" targetRef="endRejected">
+      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression">=approved = false</bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="flow_gw4_archive" name="通过" sourceRef="gwAfterCeo" targetRef="archiveExpense">
+      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression">=approved = true</bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+
+    <bpmn:sequenceFlow id="flow_archive_to_end" sourceRef="archiveExpense" targetRef="endApproved"/>
+  </bpmn:process>
+
+  <!-- 图形布局信息：仅用于 Modeler 可视化，不影响流程执行 -->
+  <bpmndi:BPMNDiagram id="BPMNDiagram_expenseApproval">
+    <bpmndi:BPMNPlane id="BPMNPlane_expenseApproval" bpmnElement="expenseApproval">
+      <bpmndi:BPMNShape id="Shape_start" bpmnElement="start">
+        <dc:Bounds x="80" y="80" width="36" height="36"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Shape_leadApprove" bpmnElement="leadApprove">
+        <dc:Bounds x="160" y="58" width="100" height="80"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Shape_gwAfterLead" bpmnElement="gwAfterLead" isMarkerVisible="true">
+        <dc:Bounds x="305" y="73" width="50" height="50"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Shape_managerApprove" bpmnElement="managerApprove">
+        <dc:Bounds x="410" y="58" width="100" height="80"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Shape_gwAfterManager" bpmnElement="gwAfterManager" isMarkerVisible="true">
+        <dc:Bounds x="555" y="73" width="50" height="50"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Shape_directorApprove" bpmnElement="directorApprove">
+        <dc:Bounds x="660" y="58" width="100" height="80"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Shape_gwAfterDirector" bpmnElement="gwAfterDirector" isMarkerVisible="true">
+        <dc:Bounds x="805" y="73" width="50" height="50"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Shape_ceoApprove" bpmnElement="ceoApprove">
+        <dc:Bounds x="910" y="58" width="100" height="80"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Shape_gwAfterCeo" bpmnElement="gwAfterCeo" isMarkerVisible="true">
+        <dc:Bounds x="1055" y="73" width="50" height="50"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Shape_archiveExpense" bpmnElement="archiveExpense">
+        <dc:Bounds x="620" y="230" width="100" height="80"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Shape_endApproved" bpmnElement="endApproved">
+        <dc:Bounds x="780" y="252" width="36" height="36"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Shape_endRejected" bpmnElement="endRejected">
+        <dc:Bounds x="360" y="380" width="36" height="36"/>
+      </bpmndi:BPMNShape>
+
+      <bpmndi:BPMNEdge id="Edge_flow_start_to_lead" bpmnElement="flow_start_to_lead">
+        <di:waypoint x="116" y="98"/><di:waypoint x="160" y="98"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Edge_flow_lead_to_gw1" bpmnElement="flow_lead_to_gw1">
+        <di:waypoint x="260" y="98"/><di:waypoint x="305" y="98"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Edge_flow_gw1_to_manager" bpmnElement="flow_gw1_to_manager">
+        <di:waypoint x="355" y="98"/><di:waypoint x="410" y="98"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Edge_flow_manager_to_gw2" bpmnElement="flow_manager_to_gw2">
+        <di:waypoint x="510" y="98"/><di:waypoint x="555" y="98"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Edge_flow_gw2_to_director" bpmnElement="flow_gw2_to_director">
+        <di:waypoint x="605" y="98"/><di:waypoint x="660" y="98"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Edge_flow_director_to_gw3" bpmnElement="flow_director_to_gw3">
+        <di:waypoint x="760" y="98"/><di:waypoint x="805" y="98"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Edge_flow_gw3_to_ceo" bpmnElement="flow_gw3_to_ceo">
+        <di:waypoint x="855" y="98"/><di:waypoint x="910" y="98"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Edge_flow_ceo_to_gw4" bpmnElement="flow_ceo_to_gw4">
+        <di:waypoint x="1010" y="98"/><di:waypoint x="1055" y="98"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Edge_flow_gw1_archive" bpmnElement="flow_gw1_archive">
+        <di:waypoint x="330" y="123"/><di:waypoint x="330" y="270"/><di:waypoint x="620" y="270"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Edge_flow_gw2_archive" bpmnElement="flow_gw2_archive">
+        <di:waypoint x="580" y="123"/><di:waypoint x="580" y="250"/><di:waypoint x="620" y="250"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Edge_flow_gw3_archive" bpmnElement="flow_gw3_archive">
+        <di:waypoint x="830" y="123"/><di:waypoint x="830" y="290"/><di:waypoint x="720" y="290"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Edge_flow_gw4_archive" bpmnElement="flow_gw4_archive">
+        <di:waypoint x="1080" y="123"/><di:waypoint x="1080" y="310"/><di:waypoint x="720" y="310"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Edge_flow_archive_to_end" bpmnElement="flow_archive_to_end">
+        <di:waypoint x="720" y="270"/><di:waypoint x="780" y="270"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Edge_flow_gw1_reject" bpmnElement="flow_gw1_reject">
+        <di:waypoint x="305" y="98"/><di:waypoint x="378" y="380"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Edge_flow_gw2_reject" bpmnElement="flow_gw2_reject">
+        <di:waypoint x="555" y="123"/><di:waypoint x="396" y="380"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Edge_flow_gw3_reject" bpmnElement="flow_gw3_reject">
+        <di:waypoint x="805" y="123"/><di:waypoint x="396" y="398"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Edge_flow_gw4_reject" bpmnElement="flow_gw4_reject">
+        <di:waypoint x="1055" y="123"/><di:waypoint x="396" y="398"/>
+      </bpmndi:BPMNEdge>
+    </bpmndi:BPMNPlane>
+  </bpmndi:BPMNDiagram>
+</bpmn:definitions>

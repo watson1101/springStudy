@@ -16,14 +16,23 @@ import org.springframework.boot.autoconfigure.SpringBootApplication;
  *   <li>{@link SpringBootApplication}：开启 Spring Boot 自动装配与组件扫描，
  *       扫描范围为本类所在的 {@code com.ms.learn.workflow} 包及其子包。</li>
  *   <li>{@link Deployment}：Camunda 8 官方 Starter 提供的注解，
- *       应用启动时把 {@code classpath:bpmn/leave-approval.bpmn} 自动部署到 Zeebe 集群。
- *       这样本地起服务后就直接有示例流程可跑，无需手动用 Modeler 部署。</li>
+ *       应用启动时把 {@code classpath:bpmn/} 下的 BPMN 文件自动部署到 Zeebe 集群。
+ *       这样本地起服务后就直接有示例流程可跑，无需手动用 Modeler 部署。
+ *       目前部署两条流程：
+ *       <ul>
+ *         <li>{@code leave-approval.bpmn}：单级请假审批（F-202 示例）；</li>
+ *         <li>{@code expense-approval.bpmn}：4 级费用报销审批（F-204）。</li>
+ *       </ul>
+ *       新增流程时必须把文件加到 {@code resources} 数组中，否则不会自动部署。</li>
  * </ul>
  *
  * <p>注意：{@code @Deployment} 要求被标注的类是 Spring Bean；启动类天然满足该条件。</p>
  */
 @SpringBootApplication
-@Deployment(resources = "classpath:bpmn/leave-approval.bpmn")
+@Deployment(resources = {
+        "classpath:bpmn/leave-approval.bpmn",
+        "classpath:bpmn/expense-approval.bpmn"
+})
 public class WorkflowCenterApplication {
 
     /**

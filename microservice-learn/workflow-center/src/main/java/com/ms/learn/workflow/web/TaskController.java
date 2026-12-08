@@ -30,14 +30,26 @@ public class TaskController {
 
     private final TaskCenterService taskCenterService;
 
-    /** 查询任务列表：assignee=manager 查待办，state=COMPLETED 查已办 */
+    /**
+     * 查询任务列表。
+     *
+     * <p>常用查法：</p>
+     * <ul>
+     *   <li>{@code assignee=demo_lead}：查某人的待办 / 已办；</li>
+     *   <li>{@code candidateGroup=team_lead&amp;state=CREATED}：查某角色的待办（多级报销审批用），
+     *       同组任一用户都能认领；</li>
+     *   <li>{@code state=COMPLETED}：查已办。</li>
+     * </ul>
+     */
     @GetMapping
     public Result<List<WorkflowVO.Task>> list(
             @RequestParam(required = false) String assignee,
+            @RequestParam(required = false) String candidateGroup,
             @RequestParam(required = false) String state,
             @RequestParam(required = false) Long processInstanceKey,
             @RequestParam(defaultValue = "50") int limit) {
-        return Result.success(taskCenterService.list(assignee, state, processInstanceKey, limit));
+        return Result.success(taskCenterService.list(
+                assignee, candidateGroup, state, processInstanceKey, limit));
     }
 
     /** 查询任务详情 */

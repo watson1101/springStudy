@@ -44,12 +44,15 @@ public class TaskCenterService {
      * 查询用户任务列表。
      *
      * @param assignee          办理人（传空表示不过滤）
+     * @param candidateGroup    候选角色组（传空表示不过滤），对应 BPMN 中 userTask 的 candidateGroups，
+     *                          如 team_lead / dept_manager / tech_director / ceo；
+     *                          多级报销审批 demo 用它实现"按角色查待办"
      * @param state             任务状态（CREATED / COMPLETED / CANCELED，传空表示不过滤）
      * @param processInstanceKey 流程实例 key（传空表示不过滤）
      * @param limit             最多返回条数
      * @return 任务视图列表
      */
-    public List<WorkflowVO.Task> list(String assignee, String state,
+    public List<WorkflowVO.Task> list(String assignee, String candidateGroup, String state,
                                       Long processInstanceKey, int limit) {
         UserTaskSearchRequest request = camundaClient.newUserTaskSearchRequest()
                 .page(page -> page.from(0).limit(normalizeLimit(limit)));
@@ -57,6 +60,9 @@ public class TaskCenterService {
         request.filter(filter -> {
             if (StringUtils.hasText(assignee)) {
                 filter.assignee(assignee);
+            }
+            if (StringUtils.hasText(candidateGroup)) {
+                filter.candidateGroup(candidateGroup);
             }
             if (processInstanceKey != null) {
                 filter.processInstanceKey(processInstanceKey);

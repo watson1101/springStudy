@@ -49,4 +49,28 @@ public class DemoJobWorker {
         // 学习项目只打日志，便于在控制台观察 Worker 确实被触发了。
         log.info("[归档Job] 申请人={}, 天数={}, 处理时间={}", applicant, days, java.time.LocalDateTime.now());
     }
+
+    /**
+     * 归档报销单（多级费用报销审批通过后触发，对应需求 F-204-05）。
+     *
+     * <p>与上面的请假归档 Worker 并列存在，演示一个服务里可以注册多个 Job Worker，
+     * 每个 Worker 通过 type 与 BPMN 中的 Service Task 一一对应。</p>
+     *
+     * <p>{@code approved} 变量由最后一级审批人传入（true/false），
+     * 由于只有审批通过才会走到归档节点，这里的值必定为 true，
+     * 打出它只是为了在日志中完整看到审批结论。</p>
+     *
+     * @param applicant 流程变量：报销申请人
+     * @param amount    流程变量：报销金额
+     * @param reason    流程变量：报销事由
+     * @param approved  流程变量：最终审批结论
+     */
+    @JobWorker(type = "archiveExpense")
+    public void archiveExpense(@Variable String applicant,
+                               @Variable Integer amount,
+                               @Variable String reason,
+                               @Variable Boolean approved) {
+        log.info("[报销归档Job] 申请人={}, 金额={}, 事由={}, 审批结论={}, 处理时间={}",
+                applicant, amount, reason, approved, java.time.LocalDateTime.now());
+    }
 }

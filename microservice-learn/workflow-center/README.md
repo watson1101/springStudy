@@ -45,7 +45,9 @@ workflow-center/
         ├── application.yml                      ← 主配置（Camunda / Nacos / Sa-Token）
         ├── application-dev.yml                  ← dev profile：加载 Nacos 配置
         ├── application-local.yml                ← 本地调试配置（关闭 Nacos 与鉴权）
-        └── bpmn/leave-approval.bpmn             ← 示例流程：请假审批
+        └── bpmn/
+            ├── leave-approval.bpmn              ← 示例流程：请假审批（单级）
+            └── expense-approval.bpmn            ← 示例流程：多级费用报销（4 级 + 金额分级）
 ```
 
 ---
@@ -238,6 +240,97 @@ export function completeTask(key, data) {
 ```
 
 > **注意**：Camunda 的 key 是 64 位整数，JS `Number` 超过 `2^53` 会丢精度。学习项目数据量小通常不会触发，生产接入建议后端把 key 序列化为字符串。
+
+---
+
+## 5.5 多级费用报销审批 demo（F-204）
+
+本章是**按 IT 公司技术线设计的 4 级审批示例**，演示角色分派、金额条件分级与驳回。对应需求 `docs/REQUIREMENTS.md` 的 F-203 / F-204，设计见 `docs/workflow-design.md` 第七章。
+
+### 5.5.1 准备角色与 demo 用户
+
+先执行 SQL 脚本（幂等，可重复执行）：
+
+```bash
+psql -h 127.0.0.1 -U postgres -d ms_ds_user -f sql/init-pg-multilevel-approval.sql
+```
+
+脚本会新增 5 个角色（`employee` / `team_lead` / `dept_manager` / `tech_director` / `ceo`）、2 个权限（`expense:apply` / `expense:approve`）和 5 个 demo 用户，密码统一 `Demo@123456`。
+
+| 用户 | 角色 | 审批层级 |
+|---|---|---|
+| `demo_employee` | employee | 发起人 |
+| `demo_lead` | team_lead | 第 1 级：直属主管 |
+| `demo_manager` | dept_manager | 第 2 级：部门经理 |
+| `demo_director` | tech_director | 第 3 级：技术总监 |
+| `demo_ceo` | ceo | 第 4 级：CEO |
+
+> 认证走现有 SSO：先调 `POST /api/user/auth/login` 拿 token，后续请求带 `Authorization: Bearer <token>`。本地调试用 `local` profile 可跳过登录。
+
+### 5.5.2 金额分级规则
+
+| 报销金额 | 审批链路 | 级数 |
+|---|---|---|
+| ≤ 1,000 | 主管 | 1 |
+| 1,000 ~ 5,000 | 主管 → 经理 | 2 |
+| 5,000 ~ 20,000 | 主管 → 经理 → 总监 | 3 |
+| > 20,000 | 主管 → 经理 → 总监 → CEO | 4 |
+
+任一级传 `approved=false` 即进入「审批驳回」结束节点；全部通过后触发 `archiveExpense` Worker 归档。
+
+### 5.5.3 完整跑通示例（以 26,000 元走满 4 级为例）
+
+```bash
+# 1) 发起报销（processDefinitionId 必须是 expenseApproval）
+curl -X POST http://localhost:8010/api/workflow/instances \
+  -H 'Content-Type: application/json' \
+  -d '{
+        "processDefinitionId": "expenseApproval",
+        "businessId": "EXP-2026-001",
+        "variables": {
+          "applicant": "张三",
+          "amount": 26000,
+          "reason": "团队服务器采购"
+        }
+      }'
+# 记下返回 data.processInstanceKey
+
+# 2) 主管查自己的角色待办（candidateGroup=team_lead）
+curl 'http://localhost:8010/api/workflow/tasks?candidateGroup=team_lead&state=CREATED'
+
+# 3) 认领并完成（taskKey 用第 2 步返回 data[0].key；审批变量 approved=true）
+curl -X POST http://localhost:8010/api/workflow/tasks/<taskKey>/assign \
+  -H 'Content-Type: application/json' -d '{"assignee":"demo_lead"}'
+
+curl -X POST http://localhost:8010/api/workflow/tasks/<taskKey>/complete \
+  -H 'Content-Type: application/json' \
+  -d '{"variables":{"approved":true,"comment":"同意"},"action":"approve"}'
+
+# 4) 依次重复第 2~3 步，candidateGroup 改为：
+#    dept_manager → tech_director → ceo（demo 用户对应 demo_manager / demo_director / demo_ceo）
+#    每一级都要重新查待办拿新的 taskKey
+
+# 5) 查看归档日志：控制台输出 [报销归档Job] 申请人=张三, 金额=26000, ...
+
+# 6) 确认流程结束
+curl 'http://localhost:8010/api/workflow/instances?processDefinitionId=expenseApproval&state=COMPLETED'
+```
+
+**驳回测试**：任意一级把 `approved` 改为 `false`，流程进入驳回终点，后续级别不再产生待办。
+
+**验证分级**：把金额改为 `800` / `3000` / `10000` 分别发起，观察每档只产生预期级数的待办（1 / 2 / 3 级）。
+
+### 5.5.4 任务查询新增参数
+
+`/api/workflow/tasks` 新增 `candidateGroup` 查询参数，用于按角色查待办：
+
+| 参数 | 说明 | 示例 |
+|---|---|---|
+| `candidateGroup` | 候选角色组，对应 BPMN 的 `candidateGroups`；同组用户均可认领 | `candidateGroup=team_lead` |
+| `assignee` | 办理人（认领后才有值） | `assignee=demo_lead` |
+| `state` | `CREATED` 待办 / `COMPLETED` 已办 | `state=CREATED` |
+
+> 这是比 `assignee` 更贴近真实审批场景的查法：员工不必知道谁来处理，只需按自己的角色查"组待办"，再认领。
 
 ---
 
