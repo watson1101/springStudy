@@ -30,6 +30,15 @@ public class User implements Serializable {
 
     private String email;
 
+    /** 员工号（唯一，可空；对应需求 F-111-01） */
+    private String employeeNo;
+
+    /** 联系电话 */
+    private String phone;
+
+    /** 地址 */
+    private String address;
+
     private Boolean enabled;
 
     private LocalDateTime createTime;

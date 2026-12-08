@@ -43,9 +43,13 @@ public class UserServiceImpl implements UserService {
                 user.getUsername(),
                 user.getNickname(),
                 user.getEmail(),
+                user.getEmployeeNo(),
+                user.getPhone(),
+                user.getAddress(),
                 user.getEnabled(),
                 user.getCreateTime(),
                 userMapper.selectRoleCodesByUserId(user.getId()),
-                userMapper.selectPermissionCodesByUserId(user.getId()));
+                userMapper.selectPermissionCodesByUserId(user.getId()),
+                java.util.Collections.emptyList()); // 组织列表由 OrgService 按需填充，避免 listAll 时 N+1 查询
     }
 }

@@ -65,6 +65,14 @@ sa-token:
         is-slo: true
         secret-key: ${SSO_CLIENT_SECRET:dev-only-change-this-sso-client-secret}
 
+# -----------------------------------------------------------------------------
+# 内部服务调用放行（对应需求 F-110-04 / F-111 内部调用）
+# 内部 Feign 调用查询接口时携带请求头 X-Internal-Call: <token> 即可免登录。
+# 注意：默认值仅供本地/测试；生产必须通过环境变量 INTERNAL_CALL_TOKEN 覆盖。
+# -----------------------------------------------------------------------------
+internal-call:
+  token: ${INTERNAL_CALL_TOKEN:dev-internal-call-token}
+
 logging:
   level:
     com.ms.learn: debug
