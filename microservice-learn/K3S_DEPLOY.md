@@ -150,6 +150,8 @@ rsync -az --delete dist/ hong@192.168.0.27:/home/hong/build-new/frontend-dist/
 rsync -az nginx.conf hong@192.168.0.27:/home/hong/build-new/frontend/
 
 # ③ 服务器打包（仅 nginx 阶段，秒级）
+# 需在服务器上准备 nginx-only 的 Dockerfile（基于 nginx:alpine，COPY dist/ 与 nginx.conf），
+# ss-vue/Dockerfile 是多阶段构建（含 node 编译），不适用于此处的离线部署场景。
 cd /home/hong/build-new
 docker build -f Dockerfile.frontend-only -t localhost:5000/ms-learn/frontend:<tag> .
 docker push localhost:5000/ms-learn/frontend:<tag>

@@ -13,7 +13,9 @@
 
 `gateway`、`service-user`、`service-order`、`service-product`、`service-goods`、
 `ms-ds-system`、`service-transaction`、`service-points`、`service-hotnews-collector`、
-`service-hotnews-consumer`
+`service-hotnews-consumer`、`workflow-center`
+
+> 共 11 个下游模块（`flowable-service`、`flink-demo`、`multi-thread` 不依赖 common）。
 
 **核心价值**：把横切关注点（统一响应、业务异常、异常日志）收敛到一处，避免各服务重复实现。
 

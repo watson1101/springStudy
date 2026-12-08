@@ -3,7 +3,8 @@
 > **项目定位**：Spring Cloud Alibaba 微服务学习 & 练手工程（用户/订单/商品 + 系统配置中心 + 多中间件对照学习）
 >
 > **文档生成时间**：2026-09-03
-> **最后基于版本**：`com.ms.learn:microservice-learn:1.0.0`（根 pom.xml 10 个 Maven 子模块）
+> **最后更新**：2026-12-08
+> **最后基于版本**：`com.ms.learn:microservice-learn:1.0.0`（根 pom.xml 15 个 Maven 子模块）
 
 ---
 
@@ -19,13 +20,13 @@
 | API 网关 | Spring Cloud Gateway（WebFlux 版，`8000`） + LoadBalancer（`lb://`） |
 | 服务间调用 | Spring Cloud OpenFeign |
 | ORM | MyBatis-Plus 3.5.17 |
-| 数据库（异构） | PostgreSQL（用户/商品） + MySQL（订单/系统/工作流） |
+| 数据库 | MySQL 8（所有业务模块统一使用；`ms_ds_*` 分库）。PostgreSQL 驱动仅保留在 `service-user` / `service-product` 的 pom 中作为历史依赖，代码中无实际 JDBC 连接 |
 | 认证 / 登录态 | Sa-Token 1.46 + Redis 共享会话（service-user 作为登录中心） |
-| 工作流 | Flowable（flowable-service，8007）与 Camunda 8（workflow-center，8010）并存 |
+| 工作流 | Flowable（flowable-service，8007）与 Camunda 8（workflow-center，8010）并存；Camunda 8 内置单级请假 + 4 级费用报销审批 demo |
 | CDC 数据同步 | mysql-binlog-connector 0.29（ms-ds-system 内置 Binlog 同步器） |
 | 消息 / 流处理对比 | RocketMQ 5.3.1 + Kafka 3.9（CP Kafka 7.7.1） + Apache Flink Demo |
 | 缓存 / 文档存储 | Redis 7 + MongoDB 8 |
-| 前端 | Vue 3 + Vite 5 + Vue Router 4 + Element Plus + Axios |
+| 前端 | `ss-vue`（仓库根，与 microservice-learn 平级）：Vue 3 + Vite 8 + TypeScript 6（脚手架）+ Vue Router 4 + Element Plus + Axios；业务页面为 JS（`<script setup>`，通过 `allowJs` 兼容） |
 | 容器化 | Docker Compose v2（多份 compose 按阶段使用） + 私有 Registry（`5000`） |
 | CI / CD 基建 | Jenkins LTS（`8080`） |
 | K8s 底座（可选） | 测试服务器已部署 flannel / cni0（10.42.0.x），可迁移到 K8s |
@@ -42,18 +43,22 @@ microservice-learn/                     ← 根 POM (pom)
 │   └── src/main/resources/application.yml
 ├── service-user/                       ← 用户 & 登录中心（8001，PostgreSQL），含 Dockerfile
 ├── service-order/                      ← 订单服务（8002，MySQL + OpenFeign 调 user），含 Dockerfile
-├── service-product/                    ← 商品服务（8003，PostgreSQL + Sentinel），含 Dockerfile
+├── service-product/                    ← 商品服务（8003，MySQL + Sentinel），含 Dockerfile
+├── service-transaction/                ← 交易服务（8004，MySQL），Feign 调 service-points，含 Dockerfile
+├── service-points/                     ← 积分服务（8005，MySQL），含 Dockerfile
 ├── service-goods/                      ← 商品管理服务（8006，MySQL + Nacos + Sentinel + Sa-Token + Feign 调字典），含 Dockerfile
 ├── ms-ds-system/                       ← 系统配置 + Binlog CDC（8090，MySQL），含 Dockerfile
 │   └── sql/                            ← sys_config / sys_dict 表 & A股 目标表 SQL
-├── flowable-service/                   ← Flowable 工作流（8007 /flowable-service，MySQL）
+├── service-hotnews-collector/          ← 热搜采集服务（8008），定时抓取 + RocketMQ 投递，含 Dockerfile
+├── service-hotnews-consumer/           ← 热搜消费服务（8009，MySQL + RocketMQ），含 Dockerfile
+├── flowable-service/                   ← Flowable 工作流（8007 /flowable-service，MySQL `ms_ds_flowable`）
 │   └── src/main/resources/processes/   ← 请假 / 报销 BPMN20 XML
 ├── workflow-center/                    ← Camunda 8 流程中心（8010 /api/workflow/**），详见模块内 README.md
 │   ├── docker-compose.yml              ← 一键启动本地 Camunda 8 引擎（26500 / 8080）
-│   └── src/main/resources/bpmn/        ← Camunda 8 BPMN 示例流程
+│   └── src/main/resources/bpmn/        ← Camunda 8 BPMN 示例流程（请假 + 4 级报销）
 ├── flink-demo/                         ← Flink 学习：WordCount / Window / Kafka Source-Sink
 ├── multi-thread/                       ← Java 并发编程 Demo
-├── sql/                                ← 初始化 SQL：init-mysql.sql / init-pg.sql / migrate-user-auth.sql
+├── sql/                                ← 初始化 SQL：init-mysql.sql / init-pg.sql（历史）/ migrate-user-auth.sql / ms_ds_flowable/init.sql / init-pg-multilevel-approval.sql（工作流角色，虽名为 pg 实为 MySQL）
 ├── docker-compose.yml                  ← 【起步】仅基础设施：Nacos + Sentinel
 ├── docker-compose.full.yml             ← 【全量】基础设施 + 5 个服务 Jar build
 ├── docker-compose.ms-ds-system.yml     ← 【独立】ms-ds-system 单独部署
@@ -66,23 +71,33 @@ microservice-learn/                     ← 根 POM (pom)
 | 模块 | 服务注册名 | 端口 | 数据库 / 库名 |
 |------|-----------|------|--------------|
 | gateway | ms-gateway | 8000 | 无 |
-| service-user | service-user | 8001 | PostgreSQL `ms_ds_user` |
+| service-user | service-user | 8001 | MySQL `ms_ds_user` |
 | service-order | service-order | 8002 | MySQL `ms_ds_order` |
-| service-product | service-product | 8003 | PostgreSQL `ms_ds_product` |
+| service-product | service-product | 8003 | MySQL `ms_ds_product` |
+| service-transaction | service-transaction | 8004 | MySQL `ms_ds_transaction` |
+| service-points | service-points | 8005 | MySQL `ms_ds_points` |
 | service-goods | service-goods | 8006 | MySQL `ms_ds_goods`（分类字典在 ms-ds-system） |
-| ms-ds-system | ms-ds-system | 8090 | MySQL `ms_ds_sys_config` + `OPENCLAW_A_STOCK` (CDC 目标) |
-| flowable-service | flowable-service (当前未注册到 Nacos) | 8007 | MySQL `flowable` |
+| flowable-service | flowable-service（当前未注册到 Nacos） | 8007 | MySQL `ms_ds_flowable` |
+| service-hotnews-collector | service-hotnews-collector | 8008 | 无（采集后直接投递 RocketMQ） |
+| service-hotnews-consumer | service-hotnews-consumer | 8009 | MySQL `ms_ds_hotnews` |
 | workflow-center | workflow-center | 8010 | Camunda 8 自带 H2 二级存储 |
+| ms-ds-system | ms-ds-system | 8090 | MySQL `ms_ds_sys_config` + `OPENCLAW_A_STOCK` (CDC 目标) |
+
+> 注：`common`（依赖库）、`flink-demo`、`multi-thread`（学习示例）不启动服务、无端口。
 
 ### 2.2 辅助模块定位
 
 | 模块 | 性质 | 说明 |
 |------|------|------|
-| common | 依赖库 (jar) | 统一响应 `Result`、业务异常 `BizException`、**全局异常捕获 + 异常日志（文件/数据库双写，2026-09-21 新增）**；其他模块通过 `com.ms.learn:common:${project.version}` 依赖，详见 `common/README.md` |
+| common | 依赖库 (jar) | 统一响应 `Result`、业务异常 `BizException`、**全局异常捕获 + 异常日志（文件/数据库双写，2026-09-21 新增）**；11 个模块通过 `com.ms.learn:common:${project.version}` 依赖，详见 `common/README.md` |
 | flink-demo | 学习示例 (jar) | Flink 基础/窗口/Kafka 接入演示，独立 `run.bat` / `main()` 启动，不进主 compose |
 | multi-thread | 学习示例 (jar) | Java 并发基础、同步、阻塞队列、线程池、CompletableFuture、CountDownLatch 等 |
-| flowable-service | 准业务服务 (jar) | 工作流流程定义（请假/报销），含 Swagger UI；目前数据源走 `localhost:3306`、未接入 Nacos，独立启动 |
-| workflow-center | 业务服务 (jar) | Camunda 8 流程中心：流程定义/实例/任务中心/Job Worker，接入文档见 `workflow-center/README.md` |
+| flowable-service | 准业务服务 (jar) | Flowable 7 工作流：请假/报销流程定义，含 Swagger UI；数据源 `192.168.0.27:3306/ms_ds_flowable`，已注册网关路由但未接入 Nacos 服务发现，独立启动 |
+| workflow-center | 业务服务 (jar) | Camunda 8 流程中心：流程定义/实例/任务中心/Job Worker；内置单级请假 + 4 级费用报销审批 demo（角色见 `sql/init-pg-multilevel-approval.sql`），接入文档见 `workflow-center/README.md` |
+| service-transaction | 业务服务 (jar) | 交易/支付编排，Feign 调 `service-points` 完成积分增减，演示跨服务调用链 |
+| service-points | 业务服务 (jar) | 积分账户，提供 `earn` / `consume` 接口供交易服务调用 |
+| service-hotnews-collector | 业务服务 (jar) | 热榜定时采集（内部任务，无鉴权），采集结果投递 RocketMQ |
+| service-hotnews-consumer | 业务服务 (jar) | RocketMQ 消费入库 MySQL，对外提供热搜查询接口 |
 
 ---
 
@@ -114,7 +129,7 @@ microservice-learn/                     ← 根 POM (pom)
       └──────────────────────────┐         │ (8858)                  │ 增量同步 A股
                                  ▼         ▼                         │ (Mac 192.168.0.40:3306
                           ┌─────────────────────────────┐            │  → 目标库 192.168.0.27)
-                          │   前端 (Vue 3, 5173 Vite)   │            │
+                          │   前端 ss-vue (Vue 3, 3000 Vite) │       │
                           │   Home/Users/Orders/Products│◄───────────┘ (REST APIs)
                           └─────────────────────────────┘
 
@@ -123,7 +138,9 @@ microservice-learn/                     ← 根 POM (pom)
   Kafka + ZK + Kafka UI   RocketMQ Name/Broker    Redis    MongoDB    Jenkins    Registry
  ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ 数据层 (测试服务器 192.168.0.27) ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─
   PostgreSQL 5432 :  ms_ds_user, ms_ds_product
-  MySQL 3306      :  ms_ds_order, ms_ds_sys_config, OPENCLAW_A_STOCK, flowable
+  MySQL 3306      :  ms_ds_user, ms_ds_order, ms_ds_product, ms_ds_transaction,
+                     ms_ds_points, ms_ds_goods, ms_ds_flowable,
+                     ms_ds_hotnews, ms_ds_sys_config, OPENCLAW_A_STOCK
   MongoDB 27017   :  (部署中待用)
   Redis 6379      :  (部署中待用)
 ```
@@ -134,7 +151,7 @@ microservice-learn/                     ← 根 POM (pom)
 
 ### 4.1 前端 → 网关 → 微服务
 ```
-frontend (Axios, vite:5173)
+ss-vue (Axios, vite:3000)
         │ http://{gateway-host}:8000/api/<domain>/...
         ▼
 Gateway (/api/user|order|product/*  +  /sso/*)
@@ -169,9 +186,9 @@ Gateway (/api/user|order|product/*  +  /sso/*)
 | `ms-ds-system` | `/api/system/**`，排除 GET 字典读接口和健康检查 | 字典写接口仍需登录 |
 | `flowable-service` | `/api/flowable/**` | 工作流接口需登录 |
 | `workflow-center` | `/api/workflow/**` | Camunda 8 流程中心接口需登录（local profile 可关闭） |
-| `service-hotnews-collector` | 不拦截 | 定时采集 / 手动触发均为内部任务 |
-| `service-hotnews-consumer` | `/api/hotnews/latest`、`/api/hotnews/batch/**` | MQ 消费不走 HTTP 拦截器 |
-| `frontend` | 路由守卫 + 401 自动跳转 | 登录后回跳原页面 |
+| `service-hotnews-collector` | 不拦截 | 未配置 Sa-Token 拦截器，定时采集 / 手动触发均为内部任务 |
+| `service-hotnews-consumer` | `/api/hotnews/**`，排除 `latest`、`batch/**` | 热点资讯为公开数据，查询接口免登录；MQ 消费不走 HTTP 拦截器 |
+| `ss-vue`（前端） | 路由守卫 + 401 自动跳转 | 登录后回跳原页面 |
 
 ### 4.4 CDC 数据同步（ms-ds-system 独有）
 - 源：`192.168.0.40:3306/OPENCLAW_A_STOCK` → Binlog 订阅（server-id=65530）
@@ -198,13 +215,13 @@ Gateway (/api/user|order|product/*  +  /sso/*)
 
 | 端口 | 组件 | 备注 |
 |------|------|------|
-| 5173 | Frontend Vite dev | 本地开发 |
+| 3000 | Frontend Vite dev（`ss-vue/`） | 本地开发，代理 `/api`、`/sso` 到网关 |
 | 8000 | Spring Cloud Gateway | **唯一前端入口** |
 | 8001 | service-user | 可独立暴露调试 |
 | 8002 | service-order | 可独立暴露调试 |
 | 8003 | service-product | 可独立暴露调试 |
 | 8006 | service-goods | 商品管理（分类字典走 ms-ds-system） |
-| 8007 | flowable-service | 未纳入 compose，需手动启动；`/flowable-service` context-path |
+| 8007 | flowable-service | `docker-compose.full.yml` 已包含；`/flowable-service` context-path；未接入 Nacos 服务发现 |
 | 8010 | workflow-center | Camunda 8 流程中心；引擎由 `workflow-center/docker-compose.yml` 单独启动（26500 / 8080） |
 | 8090 | ms-ds-system | 系统配置 + CDC |
 | 8848 / 9848 | Nacos 控制台 / gRPC | 默认账号 `nacos/nacos`，URL：http://192.168.0.27:8848/nacos |
@@ -231,8 +248,8 @@ Gateway (/api/user|order|product/*  +  /sso/*)
 
 | 维度 | 说明 |
 |------|------|
-| ✅ 服务拆分 | 按业务域拆成 user/order/product + 系统配置，共 4 个核心微服务 + 1 网关 |
-| ✅ 服务发现 | 4 个业务服务 + 网关都注册到 Nacos；Gateway 路由使用 `lb://<service>` |
+| ✅ 服务拆分 | 按业务域拆成 user/order/product/transaction/points/goods/hotnews + 系统配置 + 工作流，共 15 个 Maven 模块：12 个可启动服务（含 1 网关）+ 3 个非服务模块（`common` 依赖库、`flink-demo` / `multi-thread` 学习示例） |
+| ✅ 服务发现 | 业务服务与网关大多注册到 Nacos；Gateway 路由使用 `lb://<service>`（flowable-service 未注册，workflow-center 可在 local profile 下脱离 Nacos） |
 | ⚠️ 配置中心 | 已接入 Nacos Config 依赖，但 `import-check.enabled=false`，当前仍用本地 yml；**推荐下一练习**：把数据库连接、Sentinel 地址迁到 Nacos，并练习多 profile 切换 |
 | ✅ 服务调用 | service-order → service-user 使用 OpenFeign，演示声明式 RPC |
 | ✅ 限流 / 熔断 | service-product 接入 Sentinel Dashboard；下一练习：在 Gateway 统一加限流，在 order 加降级规则 |
@@ -240,8 +257,8 @@ Gateway (/api/user|order|product/*  +  /sso/*)
 | ✅ 多数据库 | PostgreSQL + MySQL 双库对照，练手多数据源 / 跨库事务思维 |
 | ✅ 消息双体系 | RocketMQ + Kafka 同机部署，对照学习 Push/Pull、顺序、事务消息差异；并能直连 Flink |
 | ✅ CDC | 自研 Binlog 监听 + 可热配置启停，练习 "日志型 ETL" 思维 |
-| ✅ 工作流 | Flowable 提供 BPMN 可视化能力，下一练习：与订单服务联动（下单 → 审批流） |
-| ✅ 前端联动 | Vue 3 四页 SPA，练习 "前端→网关→微服务→DB" 完整闭环 |
+| ✅ 工作流 | Flowable 提供 BPMN 可视化能力；Camunda 8 提供单级请假 + 4 级费用报销审批（金额分级 / 角色分派 / 驳回 / 归档），详见 `docs/REQUIREMENTS.md` F-203/F-204 与 `docs/workflow-design.md` |
+| ✅ 前端联动 | Vue 3 SPA（`ss-vue`，11 个业务页面），练习 "前端→网关→微服务→DB" 完整闭环 |
 | ✅ 全局异常处理 | common 统一提供异常捕获 + 异常日志（文件/数据库双写，开关默认全开）；服务依赖 common 即生效，无需逐服务改代码 |
 | ✅ 容器化 | 所有核心模块含 Dockerfile；full compose 支持一把梭全量启动 |
 | 🚀 进阶方向 K8s | flannel + cni0 已就绪，下一练习：helm/kubectl 把 core services 从 compose 迁入 K8s Deployment + Service + Ingress |
@@ -293,20 +310,20 @@ cd ../ss-vue && npm i && npm run dev   # http://localhost:3000
 curl http://192.168.0.27:8000/api/user/1
 
 # 2. Nacos 控制台可打开
-#    浏览器打开 http://192.168.0.27:8848/nacos  → 服务列表应看到 gateway + 4 个服务
+#    浏览器打开 http://192.168.0.27:8848/nacos  → 服务列表应看到 gateway + 已接入 Nacos 的业务服务（flowable-service 除外）
 
 # 3. Kafka UI 可打开
 #    浏览器打开 http://192.168.0.27:9100 → 创建 Topic 并发送消息
 
 # 4. 前端 CRUD
-#    浏览器打开 http://localhost:5173 → Users / Orders / Products 页依次尝试增删改查
+#    浏览器打开 http://localhost:3000 → 用户 / 订单 / 商品等页面依次尝试增删改查
 ```
 
 ---
 
 ## 八、Kubernetes 部署（测试服务器 192.168.0.27）
 
-> 目标：将 8 个 JAR 微服务 + 前端，全部以 **Deployment `replicas=2`** 方式部署到服务器已有 K8s 集群，统一放 namespace `ms-learn`。
+> 目标：将 9 个 JAR 微服务（gateway、service-user/order/product/transaction/points/goods、ms-ds-system、flowable-service）+ 前端，全部以 **Deployment `replicas=2`** 方式部署到服务器已有 K8s 集群，统一放 namespace `ms-learn`。
 > 交付物：仓库 `k8s/` 目录下的 YAML 清单 + `k8s/scripts/` 下三个一键脚本。
 
 ### 8.1 环境前置（一次性完成）
@@ -380,7 +397,9 @@ chmod +x k8s/scripts/*.sh
 
 # 一键：mvn package -> docker build -> docker push
 bash k8s/scripts/build-push.sh
-# 成功后末尾会枚举 Registry 中 ms-learn/gateway, service-user, ..., frontend 共 10 个镜像
+# 成功后末尾会枚举 Registry 中 ms-learn/ 下 10 个镜像：
+# gateway, service-user, service-order, service-product, service-transaction,
+# service-points, service-goods, ms-ds-system, flowable-service, frontend
 ```
 
 常见失败 & 修复：
