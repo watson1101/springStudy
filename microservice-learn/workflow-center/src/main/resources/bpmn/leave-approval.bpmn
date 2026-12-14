@@ -33,10 +33,13 @@
       人工审批任务：
       zeebe:assignmentDefinition assignee="manager" 表示默认办理人是 manager。
       任务中心支持按 assignee 查询待办，也支持把任务改派给其他人。
+      zeebe:userTask 声明为原生用户任务，否则会退化为 job-worker 类型，
+      无法通过 /v2/user-tasks 接口查询与办理（Camunda 8.6+ 要求）。
     -->
     <bpmn:userTask id="managerApprove" name="部门经理审批">
       <bpmn:extensionElements>
         <zeebe:assignmentDefinition assignee="manager"/>
+        <zeebe:userTask/>
       </bpmn:extensionElements>
       <bpmn:incoming>flow_start_to_approve</bpmn:incoming>
       <bpmn:outgoing>flow_approve_to_archive</bpmn:outgoing>

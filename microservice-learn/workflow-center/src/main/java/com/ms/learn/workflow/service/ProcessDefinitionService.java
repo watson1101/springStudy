@@ -86,10 +86,19 @@ public class ProcessDefinitionService {
         int size = normalizeLimit(limit);
         // Camunda 8.8+ 统一客户端使用 SearchRequest 系列 API 做查询（走 REST），
         // filter 用 Lambda 组装，page 用 Lambda 指定偏移量与条数
-        ProcessDefinitionSearchRequest request = camundaClient.newProcessDefinitionSearchRequest()
-                .page(page -> page.from(0).limit(size));
+        ProcessDefinitionSearchRequest request = camundaClient.newProcessDefinitionSearchRequest();
         if (latestOnly) {
+            // 兼容性修复（8.9 客户端 + 8.10 引擎）：
+            // 8.10 的 /v2/process-definitions/search 规定使用 isLatestVersion 过滤时，
+            // 分页只能是 after+limit 的前向分页，传 from 偏移量会返回
+            // 400 INVALID_ARGUMENT: "When using isLatestVersion filter, pagination is
+            // limited to forward pagination using 'after' and 'limit'"。
+            // 因此这里不调用 from，只设置 limit。
             request.filter(filter -> filter.isLatestVersion(true));
+            request.page(page -> page.limit(size));
+        } else {
+            // 不过滤最新版本时，from 偏移量分页仍然合法
+            request.page(page -> page.from(0).limit(size));
         }
         return request.execute().items().stream()
                 .map(this::toVO)
@@ -106,9 +115,12 @@ public class ProcessDefinitionService {
         if (!StringUtils.hasText(processDefinitionId)) {
             return null;
         }
+        // 与 list() 同理：isLatestVersion 过滤只支持 after+limit 前向分页，
+        // 显式只设置 limit，避免 SDK 默认带 from 触发 8.10 的 400 INVALID_ARGUMENT。
         return camundaClient.newProcessDefinitionSearchRequest()
                 .filter(filter -> filter.processDefinitionId(processDefinitionId)
                         .isLatestVersion(true))
+                .page(page -> page.limit(1))
                 .execute()
                 .items()
                 .stream()

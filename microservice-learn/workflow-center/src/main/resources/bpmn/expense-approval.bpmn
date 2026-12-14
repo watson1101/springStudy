@@ -43,9 +43,16 @@
     </bpmn:startEvent>
 
     <!-- 第 1 级：直属主管审批（candidateGroups = team_lead） -->
+    <!--
+      zeebe:userTask 是「原生用户任务」的声明（Camunda 8.6+ 引入）。
+      必须写它，任务才会进入 User Task API / Tasklist 可被查询、认领、完成；
+      不写则退化为 job-worker 类型（job type=io.camunda.zeebe:userTask），
+      无法用 /v2/user-tasks 系列接口管理。
+    -->
     <bpmn:userTask id="leadApprove" name="直属主管审批">
       <bpmn:extensionElements>
         <zeebe:assignmentDefinition candidateGroups="team_lead"/>
+        <zeebe:userTask/>
       </bpmn:extensionElements>
       <bpmn:incoming>flow_start_to_lead</bpmn:incoming>
       <bpmn:outgoing>flow_lead_to_gw1</bpmn:outgoing>
@@ -65,6 +72,7 @@
     <bpmn:userTask id="managerApprove" name="部门经理审批">
       <bpmn:extensionElements>
         <zeebe:assignmentDefinition candidateGroups="dept_manager"/>
+        <zeebe:userTask/>
       </bpmn:extensionElements>
       <bpmn:incoming>flow_gw1_to_manager</bpmn:incoming>
       <bpmn:outgoing>flow_manager_to_gw2</bpmn:outgoing>
@@ -83,6 +91,7 @@
     <bpmn:userTask id="directorApprove" name="技术总监审批">
       <bpmn:extensionElements>
         <zeebe:assignmentDefinition candidateGroups="tech_director"/>
+        <zeebe:userTask/>
       </bpmn:extensionElements>
       <bpmn:incoming>flow_gw2_to_director</bpmn:incoming>
       <bpmn:outgoing>flow_director_to_gw3</bpmn:outgoing>
@@ -101,6 +110,7 @@
     <bpmn:userTask id="ceoApprove" name="CEO 审批">
       <bpmn:extensionElements>
         <zeebe:assignmentDefinition candidateGroups="ceo"/>
+        <zeebe:userTask/>
       </bpmn:extensionElements>
       <bpmn:incoming>flow_gw3_to_ceo</bpmn:incoming>
       <bpmn:outgoing>flow_ceo_to_gw4</bpmn:outgoing>

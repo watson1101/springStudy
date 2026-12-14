@@ -54,6 +54,13 @@
 | Camunda Java 客户端 | `io.camunda:camunda-spring-boot-4-starter:8.9.28` | 适配 Spring Boot 4.0.x；8.9 客户端对 8.10 引擎向前兼容 |
 | HTTP 客户端 | `httpclient5 5.6.5` | **必须显式覆盖**：Spring Boot 4.0.0 默认管理的 5.5.1 与 Camunda 8.9 不兼容，启动报 `NoSuchMethodError` |
 
+**8.9 客户端 + 8.10 引擎的实测兼容约束（2026-12-14 端到端验证得出）**：
+
+1. **分页限制**：调用流程定义搜索时，`isLatestVersion(true)` 过滤与 `from` 偏移量分页不能混用，否则引擎返回 `400 INVALID_ARGUMENT: When using isLatestVersion filter, pagination is limited to forward pagination using 'after' and 'limit'`。实现上带该过滤时只设置 `limit`（见 `ProcessDefinitionService.list()`）。
+2. **User Task 建模**：BPMN 中的 User Task 必须包含 `<zeebe:userTask/>` 扩展元素才是原生用户任务，才能被 User Task 查询/认领/完成 API 及 Tasklist 管理；缺少该元素会退化为 job-worker 类型（`io.camunda.zeebe:userTask` job），任务中心查不到任何待办。两个示例 BPMN 均已补齐。
+3. **审计日志**：8.10 轻量一体镜像虽默认 `camunda.data.audit-log.enabled=true`，但 RDBMS 二级存储未实际落库，`/v2/audit-logs/search` 为空；审批留痕接口暂不可用，不影响流程流转，需额外配置审计 exporter 才能启用。
+4. **容器重启策略**：本地学习环境 Compose 引擎 `restart: "no"`，异常退出后需人工恢复，避免无限重启掩盖问题。
+
 ---
 
 ## 三、总体架构
@@ -220,6 +227,7 @@ StartEvent（提交报销单，变量 amount / applicant / reason）
 
 | 日期 | 变更摘要 | 关联提交 |
 |---|---|---|
+| 2026-12-14 | 第二章补充 8.9 客户端 + 8.10 引擎实测兼容约束（分页 / User Task 建模 / 审计日志 / 容器重启策略） | 本次 |
 | 2026-12-03 | 新增第七章：多级费用报销审批设计（IT 技术线角色模型、金额分级、BPMN 结构、用户模块边界） | 本次 |
 | 2026-12-03 | 建立设计文档；记录 Camunda 8 选型结论、架构、API 约定、扩展方式与限制 | 本次 |
 | 2026-12-02 | 实现 `workflow-center` 模块 | `947d881` |

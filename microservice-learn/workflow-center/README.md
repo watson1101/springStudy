@@ -392,6 +392,9 @@ public class MyWorker {
 | 前端拿到的 key 精度丢失 | 64 位整数超 JS 安全范围，需后端把 key 转字符串返回 |
 | 本地不想连 Nacos/SSO | 启动加 `--spring.profiles.active=local`，配置已关闭 Nacos 注册与 Sa-Token 拦截 |
 | 想改用 Camunda 8 SaaS | 把 `camunda.client.mode` 改为 `saas`，配置 cluster-id/region/client-id/client-secret，或设置对应环境变量 |
+| 查询流程定义报 400 `When using isLatestVersion filter, pagination is limited to forward pagination` | 8.9 客户端 + 8.10 引擎的兼容问题：`isLatestVersion(true)` 不能和 `from` 偏移量分页混用。`ProcessDefinitionService` 已修复——带该过滤时只传 `limit`（前向分页）。勿改回 `from(0)` |
+| 流程实例 ACTIVE 但 `/api/workflow/tasks` 查不到待办 | BPMN 的 User Task **必须**包含 `<zeebe:userTask/>` 扩展元素，否则退化成 job-worker 类型（`io.camunda.zeebe:userTask` job），只能通过 Job Worker 处理，不会进入 User Task API / Tasklist。两个示例 BPMN 已补上，新建流程务必照抄 |
+| `/api/workflow/tasks/{key}/audit` 返回空数组 | Camunda 8.10 轻量 H2 配置下审计日志（audit-log）默认虽为 enabled，但 RDBMS 二级存储未落库，`/v2/audit-logs/search` 同样为空。属引擎侧配置问题，不影响流程审批流转；如需留痕需额外配置审计 exporter |
 
 ---
 
