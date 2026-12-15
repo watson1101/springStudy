@@ -415,6 +415,7 @@ public class MyWorker {
 | 查询流程定义报 400 `When using isLatestVersion filter, pagination is limited to forward pagination` | 8.9 客户端 + 8.10 引擎的兼容问题：`isLatestVersion(true)` 不能和 `from` 偏移量分页混用。`ProcessDefinitionService` 已修复——带该过滤时只传 `limit`（前向分页）。勿改回 `from(0)` |
 | 流程实例 ACTIVE 但 `/api/workflow/tasks` 查不到待办 | BPMN 的 User Task **必须**包含 `<zeebe:userTask/>` 扩展元素，否则退化成 job-worker 类型（`io.camunda.zeebe:userTask` job），只能通过 Job Worker 处理，不会进入 User Task API / Tasklist。两个示例 BPMN 已补上，新建流程务必照抄 |
 | `/api/workflow/tasks/{key}/audit` 返回空数组 | Camunda 8.10 轻量 H2 配置下审计日志（audit-log）默认虽为 enabled，但 RDBMS 二级存储未落库，`/v2/audit-logs/search` 同样为空。属引擎侧配置问题，不影响流程审批流转；如需留痕需额外配置审计 exporter |
+| `docker ps -a` 里有个 `workflow-center-camunda-data-init-1` 处于 Exited(0)，是不是残留垃圾？ | **不是垃圾，请勿删除**。它是 compose 定义的一次性初始化容器：以 root 身份把数据目录 `chown -R 1001:1001` 授权给引擎进程（官方镜像以非 root 的 uid 1001 运行，而新建卷属主是 root，不授权引擎无法写入）。跑完正常退出（Exit 0），主引擎靠 `depends_on: service_completed_successfully` 等它成功后才启动。实测额外占用 **0B**（共享镜像层），退出后零 CPU/内存。删除后下次 `docker compose up` 会自动重建。详见 `docs/workflow-design.md` 第九章 |
 
 ---
 
