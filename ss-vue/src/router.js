@@ -9,6 +9,7 @@ import Payments from './views/Payments.vue'
 import HotNews from './views/HotNews.vue'
 import System from './views/System.vue'
 import Flowable from './views/Flowable.vue'
+import WorkflowDesigner from './views/WorkflowDesigner.vue'
 import Login from './views/Login.vue'
 
 const router = createRouter({
@@ -24,7 +25,8 @@ const router = createRouter({
     { path: '/payments', component: Payments, meta: { title: '支付服务', requiresAuth: true } },
     { path: '/hotnews', component: HotNews, meta: { title: '热点资讯(采集+消费)', requiresAuth: true } },
     { path: '/system', component: System, meta: { title: '系统配置(字典+CDC)', requiresAuth: true } },
-    { path: '/flowable', component: Flowable, meta: { title: '工作流服务(Flowable)', requiresAuth: true } }
+    { path: '/flowable', component: Flowable, meta: { title: '工作流服务(Flowable)', requiresAuth: true } },
+    { path: '/workflow-designer', component: WorkflowDesigner, meta: { title: '流程设计器(Camunda 8)', requiresAuth: true } }
   ]
 })
 

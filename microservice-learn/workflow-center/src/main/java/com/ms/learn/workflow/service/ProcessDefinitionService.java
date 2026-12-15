@@ -62,7 +62,46 @@ public class ProcessDefinitionService {
         DeploymentEvent event = camundaClient.newDeployResourceCommand()
                 .addResourceFromClasspath(path)
                 .execute();
+        return toDeploymentResult(event);
+    }
 
+    /**
+     * 部署前端设计器生成的 BPMN XML 内容（对应 F-303「一键发布」）。
+     *
+     * <p>与 {@link #deploy(String)} 的区别：那个从 classpath 读文件（开发时预置流程），
+     * 这个直接接收 XML 字符串（业务人员在界面上配置后即时发布）。底层都用同一个
+     * DeployResourceCommand，只是添加资源的方式不同——这里是
+     * {@code addResourceStringUtf8(xml, resourceName)}，把字符串按 UTF-8 转成字节流部署。</p>
+     *
+     * @param xml          完整 BPMN 2.0 XML 文本
+     * @param resourceName 资源文件名（如 expenseApproval.bpmn）
+     * @return 部署结果（部署 key + 流程定义 ID + 版本）
+     */
+    public WorkflowVO.DeploymentResult deployXml(String xml, String resourceName) {
+        // 必填校验：空 XML 或空文件名直接拒绝，避免部署到引擎后产生无法识别的定义
+        if (!StringUtils.hasText(xml)) {
+            throw new BizException("BPMN XML 内容不能为空");
+        }
+        if (!StringUtils.hasText(resourceName)) {
+            throw new BizException("资源文件名不能为空");
+        }
+        // 限制 XML 大小（1MB）：设计器生成的流程远小于此，防止恶意超大 payload 拖垮引擎
+        final int maxXmlBytes = 1024 * 1024;
+        if (xml.getBytes(java.nio.charset.StandardCharsets.UTF_8).length > maxXmlBytes) {
+            throw new BizException("BPMN XML 超出 1MB 上限");
+        }
+        // 统一资源名后缀：Camunda 依据扩展名识别 BPMN 文件
+        String fileName = resourceName.endsWith(".bpmn") ? resourceName : resourceName + ".bpmn";
+
+        log.info("部署设计器生成的 BPMN: resourceName={}, xmlLength={}", fileName, xml.length());
+        DeploymentEvent event = camundaClient.newDeployResourceCommand()
+                .addResourceStringUtf8(xml, fileName)
+                .execute();
+        return toDeploymentResult(event);
+    }
+
+    /** 把引擎返回的部署事件转换成对外 VO，两个部署入口共用 */
+    private WorkflowVO.DeploymentResult toDeploymentResult(DeploymentEvent event) {
         // 一次部署可以包含多个 process / decision，这里把它们全部返回给调用方
         List<String> ids = new ArrayList<>();
         List<Integer> versions = new ArrayList<>();

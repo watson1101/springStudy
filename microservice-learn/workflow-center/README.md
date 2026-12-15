@@ -183,7 +183,21 @@ SSO_AUTH_URL=http://192.168.0.27:8001/sso/auth
 | GET | `/api/workflow/definitions/by-id/{processDefinitionId}` | 按 BPMN process id 查最新版本 |
 | GET | `/api/workflow/definitions/{key}` | 按内部 key 查详情 |
 | GET | `/api/workflow/definitions/{key}/xml` | 查看 BPMN XML（text/plain） |
-| POST | `/api/workflow/definitions/deploy?resource=bpmn/xxx.bpmn` | 部署/更新流程定义 |
+| POST | `/api/workflow/definitions/deploy?resource=bpmn/xxx.bpmn` | 部署/更新 classpath 中的流程定义 |
+| POST | `/api/workflow/definitions/deploy-xml` | **一键发布**：上传 BPMN XML 内容部署（供可视化设计器使用，F-303） |
+
+`deploy-xml` 请求体示例：
+
+```bash
+curl -X POST http://localhost:8010/api/workflow/definitions/deploy-xml \
+  -H 'Content-Type: application/json' \
+  -d '{
+        "xml": "<?xml version=\"1.0\" ... <bpmn:definitions>...</bpmn:definitions>",
+        "resourceName": "expenseApprovalDesign.bpmn"
+      }'
+```
+
+> 前端 `ss-vue` 的可视化流程设计器（`/workflow-designer`）就是调这个接口发布流程的。XML 上限 1MB，User Task 必须含 `<zeebe:userTask/>` 才能被任务中心识别。
 
 ### 5.2 流程实例
 
@@ -336,9 +350,15 @@ curl 'http://localhost:8010/api/workflow/instances?processDefinitionId=expenseAp
 
 ## 6. 新增业务流程的开发约定
 
+**两种方式**（按使用者选择）：
+
+**方式 A：业务人员自助配置（推荐）** —— 打开前端 `ss-vue` 的「🎨 流程设计器」页面（`/workflow-designer`），点选节点、配置角色与条件，点「发布到引擎」即调 `deploy-xml` 接口生效，无需改代码、无需重启服务。详细交互见 `ss-vue/README.md` 第 10 节。
+
+**方式 B：开发人员手写 BPMN** —— 适合需要复杂网关、子流程等设计器暂不支持的场景：
+
 1. 用 **Camunda Desktop Modeler** 画 BPMN，保存到 `src/main/resources/bpmn/`；
 2. 在启动类的 `@Deployment(resources = {...})` 中加入新文件路径（数组形式）；
-3. 需要有人工审批的节点，用 **User Task**，并在 `zeebe:assignmentDefinition` 里指定 `assignee` 或 `candidateGroups`；
+3. 需要有人工审批的节点，用 **User Task**，**务必包含 `<zeebe:userTask/>` 扩展元素**（否则退化为 job-worker 类型，任务中心查不到待办），并在 `zeebe:assignmentDefinition` 里指定 `assignee` 或 `candidateGroups`；
 4. 需要自动执行的节点，用 **Service Task**，设置 `zeebe:taskDefinition type="yourTaskType"`；
 5. 启动流程时传 `processDefinitionId`（BPMN 文件里的 process id），不要用内部 key。
 

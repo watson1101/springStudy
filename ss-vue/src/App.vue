@@ -22,6 +22,7 @@
         <el-menu-item index="/hotnews">🔥 热点资讯</el-menu-item>
         <el-menu-item index="/system">⚙️ 系统配置</el-menu-item>
         <el-menu-item index="/flowable">🔄 工作流</el-menu-item>
+        <el-menu-item index="/workflow-designer">🎨 流程设计器</el-menu-item>
       </el-menu>
     </el-aside>
     <el-container>

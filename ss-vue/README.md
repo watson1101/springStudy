@@ -73,6 +73,7 @@ curl -i http://localhost:3000/api/user/list         # → 401（鉴权拦截，�
 | `/hotnews` | `HotNews.vue` | service-hotnews-collector / -consumer | `/api/hotnews/**` | ✅ |
 | `/system` | `System.vue` | ms-ds-system | `/api/system/**` | ✅ |
 | `/flowable` | `Flowable.vue` | flowable-service | `/api/flowable/**` | ⚠️ 仅框架，后端未验证 |
+| `/workflow-designer` | `WorkflowDesigner.vue` | workflow-center | `/api/workflow/**` | ✅ 可视化流程设计器（F-303） |
 
 ---
 
@@ -169,6 +170,21 @@ curl -i http://localhost:3000/api/user/list         # → 401（鉴权拦截，�
   `GET /api/flowable/process-instances`、`GET /api/flowable/tasks/assignee/{assignee}`
 - **⚠️ 说明**：按需求该模块**只配置不验证**。网关路由已配置，前端页面仅为框架。
 
+### 10. `/workflow-designer` — 可视化流程设计器（F-303）
+
+- **模块**：`workflow-center`（8010，Camunda 8 流程中心）
+- **目标用户**：业务人员，无需懂 BPMN / FEEL / XML
+- **📖 业务人员使用手册**：`microservice-learn/docs/workflow-designer-user-guide.md`（纯业务语言，从零配置到发布的傻瓜式步骤；业务同事照着做即可，建议直接发给使用者）
+- **三步使用流程**：
+  1. **填基本信息**：流程名称、流程标识（英文）；也可以直接点顶部「载入模板」快速开始。
+  2. **编排节点**：点工具箱按钮添加「开始 / 审批 / 条件分支 / 自动任务 / 结束」，用上移/下移调顺序；点节点的「配置」展开表单，审批节点选角色或指定人，条件节点填字段/运算符/阈值。
+  3. **预览并发布**：左边图形预览、右边统计信息；点「🚀 发布到引擎」即调后端 `POST /api/workflow/definitions/deploy-xml` 部署，成功后立即出现在下方流程列表，可直接发起实例验证。
+- **核心实现**：
+  - `src/utils/bpmnGenerator.js`：把步骤数组翻译成 Camunda 8 可执行的 BPMN XML。关键点：User Task 自动加 `<zeebe:userTask/>` 原生任务声明、条件转 FEEL 表达式、自动补全驳回分支。
+  - `src/api/workflow.js`：工作流接口封装（发布 / 定义 / 实例 / 任务 / 审批）。
+- **前端校验**：未填流程标识、审批节点未选角色、首末节点类型不对等，发布前就会提示，避免生成非法流程。
+- **注意**：本地联调时 `.env.development` 默认指向测试服务器网关；若要连本机 workflow-center，把 `VITE_GATEWAY_TARGET` 改为 `http://127.0.0.1:8000`（网关）或 `http://127.0.0.1:8010`（直连流程中心，仅设计器接口可用）。
+
 ---
 
 ## 四、目录结构
@@ -189,7 +205,10 @@ ss-vue/
     ├── App.vue                 # 布局：左侧菜单 + 顶部标题 + 路由出口
     ├── router.js               # 路由表（JS，tsconfig 已开启 allowJs 兼容）
     ├── api/
-    │   └── http.js             # Axios 实例（baseURL=/api，响应拦截）
+    │   ├── http.js             # Axios 实例（baseURL=/api，响应拦截）
+    │   └── workflow.js         # 工作流接口封装（设计器发布 / 定义 / 实例 / 任务）
+    ├── utils/
+    │   └── bpmnGenerator.js    # BPMN XML 生成器（设计器核心，步骤数组 → Camunda 可执行 XML）
     └── views/                  # 页面组件
         ├── Home.vue            # 架构总览
         ├── Users.vue           # 用户服务
@@ -200,7 +219,8 @@ ss-vue/
         ├── Payments.vue        # 支付服务
         ├── HotNews.vue         # 热点资讯
         ├── System.vue          # 系统配置
-        └── Flowable.vue        # 工作流（仅框架）
+        ├── Flowable.vue        # 工作流（仅框架）
+        └── WorkflowDesigner.vue # 可视化流程设计器（F-303）
 
 注：脚手架自带的 App-bak.vue、components/ 示例组件、assets/ 示例样式保留但未被业务引用，可按需删除。
 ```

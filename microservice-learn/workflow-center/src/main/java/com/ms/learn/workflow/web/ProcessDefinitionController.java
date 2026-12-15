@@ -1,6 +1,8 @@
 package com.ms.learn.workflow.web;
 
+import com.ms.learn.common.exception.BizException;
 import com.ms.learn.common.result.Result;
+import com.ms.learn.workflow.dto.DeployXmlRequest;
 import com.ms.learn.workflow.dto.WorkflowVO;
 import com.ms.learn.workflow.service.ProcessDefinitionService;
 import lombok.RequiredArgsConstructor;
@@ -9,6 +11,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
@@ -101,5 +104,22 @@ public class ProcessDefinitionController {
     public Result<WorkflowVO.DeploymentResult> deploy(
             @RequestParam(defaultValue = "bpmn/leave-approval.bpmn") String resource) {
         return Result.success(processDefinitionService.deploy(resource));
+    }
+
+    /**
+     * 一键发布：部署前端可视化设计器生成的 BPMN XML（F-303）。
+     *
+     * <p>与上面的 {@code /deploy} 区别：那个只能部署 jar 里预置的 classpath 资源，
+     * 本接口接收请求体里的 XML 字符串，业务人员在界面上配好流程后立即生效，无需改代码重启。</p>
+     *
+     * @param request 包含 xml（完整 BPMN XML）与 resourceName（资源文件名）
+     * @return 部署结果（部署 key + 流程定义 ID + 版本）
+     */
+    @PostMapping("/deploy-xml")
+    public Result<WorkflowVO.DeploymentResult> deployXml(@RequestBody DeployXmlRequest request) {
+        if (request == null) {
+            throw new BizException("请求体不能为空");
+        }
+        return Result.success(processDefinitionService.deployXml(request.xml(), request.resourceName()));
     }
 }
