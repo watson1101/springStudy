@@ -22,6 +22,7 @@ replay_pid*
 *.ipr
 .vscode/
 .claude/
+.workbuddy/
 
 # === Eclipse ===
 .apt_generated
